@@ -24,3 +24,14 @@ description: Creates test strategies and verifies behavior through unit, integra
 - Known gaps and risk
 
 Never weaken an assertion or delete a failing test simply to get a green run without explaining and approving the behavior change.
+
+## Verification strength and critical properties
+
+For substantial or high-risk changes, coordinate with `verified-engineering` rather than duplicating its full workflow here.
+
+- For critical stateful behavior, identify relevant state, transitions, preconditions, postconditions, invariants, and liveness assumptions.
+- Classify results honestly: exhaustive within a stated finite model, bounded, sampled, example-based, or manual.
+- For critical properties, add an isolated mutation/negative-control check where practical to show the test can detect a representative defect. Record when this was not feasible.
+- Keep component tests and integration/seam tests distinct; passing unit tests does not establish cross-component correctness.
+- Link each important acceptance criterion to the exact test command and evidence. A source change may make previously captured evidence stale.
+- Never describe bounded or sampled checks as formal proof or exhaustive verification.

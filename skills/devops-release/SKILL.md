@@ -26,3 +26,14 @@ description: Plans CI/CD, environments, deployment, observability, rollback, and
 - [ ] Human approval obtained for production deployment
 
 Never deploy or incur cloud spend without explicit authorization.
+
+## Evidence-backed release readiness
+
+For substantial or production-bound work, use `verified-engineering` to assemble requirement-linked evidence and a completion report.
+
+- Confirm the verification ledger has no stale or missing evidence for required properties.
+- Confirm bounded/sampled checks are labelled accurately and required approvals are recorded.
+- Confirm open blocking review findings are resolved before release.
+- State `UNREVIEWED` if independent review was required but did not occur.
+- Generate the release summary from captured command results and artifacts, not agent recollection.
+- A passing metadata checker does not prove software correctness; inspect the underlying tests, evidence, and limitations.

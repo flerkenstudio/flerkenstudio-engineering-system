@@ -75,4 +75,4 @@ if [[ "${INSTALL_INSTRUCTIONS}" == "true" ]]; then
   fi
 fi
 
-echo "Global FAES v3.0.0 skills successfully installed to ${GLOBAL_SKILLS_PATH}"
+echo "Global FAES v3.1.0 skills successfully installed to ${GLOBAL_SKILLS_PATH}"

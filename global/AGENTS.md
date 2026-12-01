@@ -30,3 +30,8 @@ FAES is the global source of engineering standards. ECC may provide a global Ant
 ## Optional Unslop Integration
 
 Unslop (by Damir Sokolovsky, CC BY 4.0, pinned commit `620163eedb3529d9cd23a3994ed8d287d06f760d`) is an optional design refinement skill. Core FAES operates independently. Maintain upstream attribution and the Zero-Slop / No-Op safeguard.
+
+
+## Verified engineering for substantial work
+
+For substantial, multi-component, production-bound, or high-risk changes, use the `verified-engineering` skill as an orchestration layer over the existing FAES skills. Break work into small acceptance-linked blocks; specify critical state and invariants; check component seams; preserve evidence; and report verification strength honestly. Do not add ledger/report overhead to trivial tasks. A second reviewer is optional only when the host supports it and policy permits; disclose `UNREVIEWED` when absent. Never claim a bounded or sampled check is exhaustive.

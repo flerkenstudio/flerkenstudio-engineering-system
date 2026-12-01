@@ -24,3 +24,12 @@ description: Reviews proposed code changes for correctness, maintainability, reg
 
 ## Finding format
 For each finding provide severity (Critical/High/Medium/Low/Informational), file and line, concrete scenario, impact, and recommended fix. Lead with actionable findings. If none are found, state review scope and remaining limitations rather than saying the code is perfect.
+
+## Independent review and evidence
+
+For substantial changes, `verified-engineering` may coordinate an independent second reviewer when the host supports it and the user/project policy permits it. The reviewer should receive the acceptance criteria, relevant diff, and available test evidence, and should challenge assumptions and missing cases rather than merely repeat the builder's summary.
+
+- Record reviewer identity/model, scope, rounds, and findings.
+- Disposition every finding as fixed, rejected with rationale, deferred with owner/risk, or open.
+- If no independent reviewer participated, state `UNREVIEWED`; do not imply that another model checked the change.
+- Verify each claimed fix against the current diff and rerun relevant tests.

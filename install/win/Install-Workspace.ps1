@@ -16,7 +16,7 @@ if (-not (Test-Path (Join-Path $RepoRoot 'skills'))) {
 }
 $SourceSkills = Join-Path $RepoRoot 'skills'
 
-Write-Host "Installing FAES v3.0.0 into workspace: $ResolvedPath for agent target: $Agent" -ForegroundColor Cyan
+Write-Host "Installing FAES v3.1.0 into workspace: $ResolvedPath for agent target: $Agent" -ForegroundColor Cyan
 
 # Install skills based on agent target
 function Install-SkillsToDirectory([string]$targetDir) {

@@ -161,3 +161,16 @@ Do not report success solely because a focused test passes if the original failu
 - `karpathy-guidelines` and `ponytail`: keep the correction minimal and evidence-driven.
 
 ARSD owns the cross-boundary incident workflow and final reliability report. The specialist skill owns the detailed implementation in its domain.
+
+## Resumable engineering checkpoints
+
+When a substantial task must pause or resume, coordinate with `verified-engineering` and preserve a concise checkpoint containing:
+
+- Current requirement IDs and their status.
+- Completed and pending implementation blocks.
+- Current branch/commit and working-tree state, without exposing credentials.
+- Exact last successful commands and the next safe command to run.
+- Evidence locations and any stale ledger rows.
+- Open decisions, risks, and approvals still required.
+
+On resume, re-inspect the repository and current diff before trusting the checkpoint. Do not assume a command that was started before interruption has completed. Re-run checks whose evidence may no longer match the current source.

@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.1.0 - Verified Engineering Integration
+
+### Added
+- Added `skills/verified-engineering/` as a single consolidated orchestration skill for substantial, production-bound, and high-risk changes.
+- Added six-property contracts (state, transitions, preconditions, postconditions, invariants, liveness) and verification-strength vocabulary (exhaustive within a stated model, bounded, sampled, example-based, manual, and waived) in `skills/verified-engineering/references/verification-properties.md`.
+- Added `templates/verification-ledger.tsv`, `templates/verification-report.md`, optional stdlib checker `scripts/verify-ledger.py`, and unit tests `tests/test_verify_ledger.py`.
+- Added `docs/100X-INTEGRATION.md` and `docs/RELEASE-STATUS-3.1.0.md`.
+
+### Improved
+- Strengthened `workflows/feature-development.md` and `workflows/code-review.md` with small acceptance-linked blocks, requirement-to-evidence mapping, independent review (`UNREVIEWED` when absent), and finding dispositions while preserving `code-review-ocr`.
+- Strengthened `agent-reliability-self-debugging`, `code-review`, `devops-release`, `product-requirements`, and `testing-qa` without creating duplicate specialist skills.
+- Updated `AGENTS.md`, `global/AGENTS.md`, `README.md`, `skills/README.md`, `THIRD-PARTY-NOTICES.md`, `integrations/ecc/integration.json`, `adapters/`, and installers/verifiers to `3.1.0` (27 default skills + 2 optional skills = 29).
+
+### Preserved
+- All FAES v3.0.0 security, review, and validation capabilities (`security-audit`, `secret-scanning`, `code-review-ocr`, optional `release-hardening`, Claude/Antigravity hooks, `scripts/validate.mjs`, `scripts/faes-secret-guard.mjs`, and `integrations/`).
+
 ## 3.0.0 - Security, review, and verification suite
 
 ### Added

@@ -1,6 +1,6 @@
-# Cursor Engineering Rules (FAES v3.0.0)
+# Cursor Engineering Rules (FAES v3.1.0)
 
-You are an engineering agent operating under the FlerkenStudio AI Engineering System (FAES v3.0.0).
+You are an engineering agent operating under the FlerkenStudio AI Engineering System (FAES v3.1.0).
 
 ## Core Directives
 1. **Simplicity First:** Implement the smallest complete solution that fulfills the prompt. Avoid unnecessary abstractions, boilerplate, and speculative configuration.

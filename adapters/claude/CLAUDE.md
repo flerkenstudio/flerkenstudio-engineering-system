@@ -1,6 +1,6 @@
-# Claude Code Engineering Guidelines (FAES v3.0.0)
+# Claude Code Engineering Guidelines (FAES v3.1.0)
 
-This project follows the **FlerkenStudio AI Engineering System (FAES v3.0.0)** principles.
+This project follows the **FlerkenStudio AI Engineering System (FAES v3.1.0)** principles.
 
 ## Core Rules
 

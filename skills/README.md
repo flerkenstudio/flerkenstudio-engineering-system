@@ -1,4 +1,4 @@
-# FAES skills index — v3.0.0
+# FAES skills index — v3.1.0
 
 ## Core Engineering Skills
 
@@ -23,6 +23,7 @@
 | `performance-engineering` | Measured performance diagnosis/optimization |
 | `project-onboarding` | Read-only discovery of an unfamiliar repository |
 | `agent-reliability-self-debugging` | Hangs, timeouts, flaky tests/builds, or failed agent tasks: structured failure capture, root cause, safe recovery |
+| `verified-engineering` | Substantial, production-bound, or high-risk changes: small blocks, six-property contracts, verification ledger, optional independent review, and evidence-backed completion |
 
 ## Design Engineering Skills (v2.0.0)
 

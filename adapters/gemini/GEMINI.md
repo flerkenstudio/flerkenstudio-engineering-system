@@ -1,4 +1,4 @@
-# Gemini CLI Engineering Directives (FAES v3.0.0)
+# Gemini CLI Engineering Directives (FAES v3.1.0)
 
 Follow the FlerkenStudio AI Engineering System standards.
 

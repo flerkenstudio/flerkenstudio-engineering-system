@@ -48,7 +48,7 @@ install_skills() {
   done
 }
 
-echo "Installing FAES v3.0.0 into workspace: ${PROJECT_PATH} (agent: ${AGENT})"
+echo "Installing FAES v3.1.0 into workspace: ${PROJECT_PATH} (agent: ${AGENT})"
 
 case "${AGENT}" in
   antigravity)
