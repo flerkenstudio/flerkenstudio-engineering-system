@@ -45,6 +45,7 @@ FAES_SKILLS=(
   "security-review"
   "testing-qa"
   "unslop"
+  "verified-engineering"
   "visual-qa"
 )
 

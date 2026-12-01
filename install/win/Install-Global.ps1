@@ -67,4 +67,4 @@ if ($InstallGlobalInstructions) {
 }
 
 Write-Host "Global skills installed at: $GlobalSkillsPath" -ForegroundColor Cyan
-Write-Host "FAES v3.0.0 installation complete. Restart/refresh Antigravity to reload skills." -ForegroundColor Green
+Write-Host "FAES v3.1.0 installation complete. Restart/refresh Antigravity to reload skills." -ForegroundColor Green

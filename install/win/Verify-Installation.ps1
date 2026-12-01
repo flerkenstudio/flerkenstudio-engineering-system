@@ -12,7 +12,7 @@ $CoreSkills = @(
   'karpathy-guidelines','ponytail','ponytail-review','ponytail-audit','ponytail-debt','ponytail-gain','ponytail-help',
   'backend-engineering','frontend-engineering','database-design','api-design','security-review','testing-qa',
   'code-review','product-requirements','devops-release','performance-engineering','project-onboarding',
-  'agent-reliability-self-debugging'
+  'agent-reliability-self-debugging','verified-engineering'
 )
 
 $DesignSkills = @(

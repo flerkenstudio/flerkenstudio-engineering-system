@@ -21,3 +21,9 @@ description: Turns a product idea into a testable PRD with user journeys, scope,
 - Turn every idea into an MVP requirement.
 - Promise delivery dates without estimates and dependencies.
 - Treat assumptions as confirmed decisions.
+
+## Traceable acceptance criteria
+
+For substantial work, assign stable IDs (`REQ-001`, `REQ-002`, ...) to observable acceptance criteria and preserve the mapping into implementation and tests.
+
+For critical stateful, financial, security-sensitive, concurrent, or data-integrity behavior, capture the relevant state, transitions, preconditions, postconditions, invariants, and liveness assumptions. Do not force all six categories onto simple or stateless features. `verified-engineering` owns the implementation-block and evidence-ledger orchestration; this skill remains the owner of product scope and acceptance criteria.

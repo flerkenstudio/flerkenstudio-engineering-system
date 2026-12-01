@@ -7,3 +7,5 @@ Thumbs.db
 secrets/
 .vscode/
 .idea/
+__pycache__/
+*.py[cod]

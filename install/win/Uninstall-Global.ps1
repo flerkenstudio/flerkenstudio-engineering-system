@@ -36,6 +36,7 @@ $FaesSkills = @(
   'security-review',
   'testing-qa',
   'unslop',
+  'verified-engineering',
   'visual-qa'
 )
 

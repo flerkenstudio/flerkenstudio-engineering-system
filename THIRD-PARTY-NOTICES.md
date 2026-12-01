@@ -1,6 +1,6 @@
 # Third-party notices and inspiration
 
-FAES v3.0.0 is an independently maintained engineering playbook and multi-agent system. The following public projects informed the design of selected guidance or provide optional integration capabilities:
+FAES v3.1.0 is an independently maintained engineering playbook and multi-agent system. The following public projects informed the design of selected guidance or provide optional integration capabilities:
 
 1. **Karpathy-inspired Claude Code Guidelines** — https://github.com/multica-ai/andrej-karpathy-skills
    - FAES already contained an original-wording adaptation of the four high-level principles: think before coding, simplicity first, surgical changes, and goal-driven execution.
@@ -43,3 +43,10 @@ FAES v3.0.0 is an independently maintained engineering playbook and multi-agent 
 8. **BLA (Blind LLM Agents)** — https://github.com/qybaihe/bla
    - Copyright (c) 2026 BLA Contributors. Licensed under the MIT License.
    - **Not vendored; optional and opt-in.** FAES ships a locally authored skill (`skills/release-hardening`) that invokes `bla-agents`. Pinned reference commit: `1d4d490f4d98f384f50a11622759cd7d6f8fd357`. Use is limited to software you own, per the upstream `DISCLAIMER.md`.
+
+9. **100x Engineer Skill** — https://github.com/DeadInternetStudios/100x-engineer-skill
+   - The upstream repository identifies itself as MIT-licensed and describes a workflow built around small work blocks, explicit verification properties, a hash-bound verification ledger, independent review, and evidence-backed completion reports.
+   - FAES v3.1.0 adapts selected workflow concepts in original FAES wording in `skills/verified-engineering/`, and strengthens existing FAES skills and workflows.
+   - FAES does not vendor the upstream 100x CLI, plugin, scripts, or individual mode skill files. No upstream source code or skill text is copied into this release.
+   - This is a conceptual/workflow integration, not a claim of feature parity with 100x. The upstream revision was not pinned in this package; review and pin a specific commit before any future source-level reuse or redistribution.
+   - 100x remains the work of DeadInternetStudios and its contributors; FAES does not claim authorship of the upstream project.

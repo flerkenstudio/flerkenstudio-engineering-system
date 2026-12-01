@@ -1,6 +1,6 @@
 # FlerkenStudio Engineering System (FAES)
 
-**Version:** 3.0.0
+**Version:** 3.1.0
 
 **License:** MIT
 
@@ -29,7 +29,7 @@ FAES is a vendor-neutral, production-focused engineering system for AI-assisted 
 ### Core engineering
 
 - An always-on engineering contract in [AGENTS.md](AGENTS.md).
-- 19 core engineering skills covering backend, frontend, database, API, security, testing, review, DevOps, performance, product requirements, and project onboarding.
+- 20 core engineering skills covering backend, frontend, database, API, security, testing, review, DevOps, performance, product requirements, project onboarding, reliability, and verified engineering orchestration.
 - The Karpathy-inspired guidelines for assumptions, simplicity, surgical changes, and goal-driven execution.
 - The Ponytail simplicity toolset for implementation, review, audits, technical debt, and measured impact.
 
@@ -59,7 +59,7 @@ Three default skills, one optional skill, working hooks, and CI templates. See [
 - [Instructions](instructions/) — Domain-specific coding and process instructions.
 - [Examples](examples/) — Sample workspace configuration.
 - [Installers](install/) — PowerShell and POSIX scripts.
-- [Scripts](scripts/) — `validate.mjs`, `generate-checksums.mjs`, and `faes-secret-guard.mjs`.
+- [Scripts](scripts/) — `validate.mjs`, `generate-checksums.mjs`, `faes-secret-guard.mjs`, and `verify-ledger.py`.
 
 ## Repository Structure
 
@@ -221,6 +221,7 @@ Repository self-check (Node 18+, no dependencies):
 ```bash
 node scripts/validate.mjs            # frontmatter, links, metadata, version, checksums
 node scripts/generate-checksums.mjs  # regenerate SHA256SUMS.txt after intentional changes
+python scripts/verify-ledger.py --ledger templates/verification-ledger.tsv --root .  # optional verification ledger check
 ```
 
 Installation check. PowerShell:
@@ -265,6 +266,8 @@ For ECC, use the compatibility and verification scripts rather than assuming tha
 - [Antigravity setup](docs/ANTIGRAVITY-SETUP.md)
 - [ECC compatibility audit](docs/COMPATIBILITY-AUDIT-ECC.md)
 - [Verification report](docs/VERIFICATION-REPORT.md)
+- [100x Engineer selective integration](docs/100X-INTEGRATION.md)
+- [FAES v3.1.0 release status](docs/RELEASE-STATUS-3.1.0.md)
 - [ECC integration notes](integrations/ecc/README.md)
 - [Unslop integration notes](integrations/unslop/README.md)
 - [Security audit](integrations/security-audit/README.md), [TruffleHog](integrations/trufflehog/README.md), [Open Code Review](integrations/open-code-review/README.md), and [BLA](integrations/bla/README.md) integration notes
@@ -286,6 +289,7 @@ FAES gratefully acknowledges the following people and projects for ideas or opti
 | [Truffle Security](https://github.com/trufflesecurity) / [TruffleHog](https://github.com/trufflesecurity/trufflehog) | Secret scanning engine invoked as an external tool (AGPL-3.0, not vendored). |
 | [Alibaba](https://github.com/alibaba) / [Open Code Review](https://github.com/alibaba/open-code-review) | External `ocr` CLI used by the `code-review-ocr` bridge (Apache-2.0, not vendored). |
 | [qybaihe](https://github.com/qybaihe) / [BLA](https://github.com/qybaihe/bla) | Optional release-hardening tool (MIT, not vendored). |
+| [DeadInternetStudios](https://github.com/DeadInternetStudios) / [100x Engineer Skill](https://github.com/DeadInternetStudios/100x-engineer-skill) | Inspiration for small work blocks, six-property specifications, hash-bound verification ledger, optional independent review, and evidence-backed completion reports (`verified-engineering`, MIT). |
 | Google Antigravity, Anthropic Claude Code, Cursor, and Google Gemini CLI teams | Agent-host platforms for which FAES provides or targets adapters. FAES is independently maintained and is not claimed as an official product of these platforms. |
 
 These projects are credited for inspiration or integration only. FAES does not claim authorship of their source code or ownership of their trademarks. Review the upstream projects and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) before redistributing or extending optional components.
@@ -302,9 +306,9 @@ Third-party component terms and upstream attribution requirements remain separat
 
 ## Release Information
 
-- Current version: `3.0.0`
+- Current version: `3.1.0`
 - Release history: [CHANGELOG.md](CHANGELOG.md)
-- 19 core skills, 4 design-engineering skills, and 3 security/review skills (26 default)
+- 20 core skills, 4 design-engineering skills, and 3 security/review skills (27 default)
 - 2 optional skills: Unslop and release-hardening (BLA)
 - 4 supported agent adapters
 - PowerShell and POSIX installation and verification scripts
