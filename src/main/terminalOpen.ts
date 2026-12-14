@@ -14,6 +14,39 @@ export interface TerminalOpenDeps {
     | (() => Pick<PathAuthorizer, 'authorizeAgentCwd'>);
   spawn?: typeof nodeSpawn;
   lstat?: typeof lstatSync;
+  platform?: NodeJS.Platform;
+}
+
+interface SpawnResult {
+  ok: boolean;
+  error?: string;
+  enoent?: boolean;
+}
+
+function runSpawn(
+  spawnFn: typeof nodeSpawn,
+  cmd: string,
+  args: string[],
+  options: { cwd?: string; shell: false }
+): Promise<SpawnResult> {
+  return new Promise<SpawnResult>((resolve) => {
+    let settled = false;
+    const finish = (res: SpawnResult) => {
+      if (settled) return;
+      settled = true;
+      resolve(res);
+    };
+    const p = spawnFn(cmd, args, options);
+    let err = '';
+    p.stderr?.on('data', (d) => { err += String(d); });
+    p.on('error', (e: NodeJS.ErrnoException) => {
+      finish({ ok: false, error: e.message, enoent: e.code === 'ENOENT' });
+    });
+    p.on('close', (code) => {
+      if (code === 0) finish({ ok: true });
+      else finish({ ok: false, error: err.trim() || `${cmd} exited ${code}` });
+    });
+  });
 }
 
 /**
@@ -23,6 +56,7 @@ export interface TerminalOpenDeps {
 export function createTerminalOpenHandler(deps: TerminalOpenDeps) {
   const spawnFn = deps.spawn ?? nodeSpawn;
   const lstatFn = deps.lstat ?? lstatSync;
+  const platform = deps.platform ?? process.platform;
 
   return async (evt: IpcMainInvokeEvent, cwd: unknown): Promise<{ ok: boolean; error?: string }> => {
     const sender = deps.checkTrustedIpcSender(evt);
@@ -42,15 +76,23 @@ export function createTerminalOpenHandler(deps: TerminalOpenDeps) {
     } catch {
       return { ok: false, error: 'target directory does not exist' };
     }
-    return new Promise<{ ok: boolean; error?: string }>((resolve) => {
-      const p = spawnFn('open', ['-a', 'Terminal', auth.path]);
-      let err = '';
-      p.stderr?.on('data', (d) => { err += String(d); });
-      p.on('error', (e) => resolve({ ok: false, error: e.message }));
-      p.on('close', (code) => {
-        if (code === 0) resolve({ ok: true });
-        else resolve({ ok: false, error: err.trim() || `open exited ${code}` });
-      });
-    });
+    if (platform === 'darwin') {
+      const res = await runSpawn(spawnFn, 'open', ['-a', 'Terminal', auth.path], { shell: false });
+      return res.ok ? { ok: true } : { ok: false, error: res.error };
+    }
+    if (platform === 'win32') {
+      const wtRes = await runSpawn(spawnFn, 'wt.exe', ['-d', auth.path], { shell: false });
+      if (wtRes.ok || !wtRes.enoent) {
+        return wtRes.ok ? { ok: true } : { ok: false, error: wtRes.error };
+      }
+      const cmdRes = await runSpawn(
+        spawnFn,
+        'cmd.exe',
+        ['/c', 'start', '', 'cmd.exe'],
+        { cwd: auth.path, shell: false }
+      );
+      return cmdRes.ok ? { ok: true } : { ok: false, error: cmdRes.error };
+    }
+    return { ok: false, error: `Opening an external terminal is not supported on ${platform}` };
   };
 }

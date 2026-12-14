@@ -331,7 +331,8 @@ test('terminal:openAtFolder behavioral handler enforces sender, authorizeAgentCw
       createTerminalOpenHandler({
         checkTrustedIpcSender,
         pathAuthorizer,
-        spawn: mockSpawn
+        spawn: mockSpawn,
+        platform: 'darwin'
       })
     );
     const handler = handlers.get('terminal:openAtFolder');
