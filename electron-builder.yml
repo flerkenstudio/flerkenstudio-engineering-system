@@ -1,5 +1,5 @@
 appId: in.munderdiffl.app
-productName: Munder Difflin
+productName: FlerkenStudio
 copyright: Copyright © 2026 Chaitanya Giri
 
 # Notarize + staple after signing, but only when APPLE_* creds are in the env.
@@ -11,7 +11,7 @@ afterSign: build/notarize.cjs
 # Register the munderdifflin:// URL scheme (shareable-hires deep link) in the
 # packaged app: CFBundleURLTypes on macOS, registry entries via NSIS on Windows.
 protocols:
-  - name: Munder Difflin
+  - name: FlerkenStudio
     schemes:
       - munderdifflin
 
@@ -118,10 +118,10 @@ mac:
       arch: [universal]
     - target: zip
       arch: [universal]
-  artifactName: Munder-Difflin-${version}-mac-${arch}.${ext}
+  artifactName: FlerkenStudio-${version}-mac-${arch}.${ext}
 
 dmg:
-  title: Munder Difflin ${version}
+  title: FlerkenStudio ${version}
 
 # ---- Windows ----
 win:
@@ -136,11 +136,11 @@ nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
-  artifactName: Munder-Difflin-${version}-win-x64-setup.exe
-  shortcutName: Munder Difflin
+  artifactName: FlerkenStudio-${version}-win-x64-setup.exe
+  shortcutName: FlerkenStudio
 
 portable:
-  artifactName: Munder-Difflin-${version}-win-x64-portable.exe
+  artifactName: FlerkenStudio-${version}-win-x64-portable.exe
 
 # ---- Linux ----
 linux:
@@ -149,4 +149,4 @@ linux:
   target:
     - target: AppImage
       arch: [x64]
-  artifactName: Munder-Difflin-${version}-linux-x86_64.AppImage
+  artifactName: FlerkenStudio-${version}-linux-x86_64.AppImage
