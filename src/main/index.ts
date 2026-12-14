@@ -28,6 +28,9 @@ import { RealtimeFloorWatcher } from './realtimeFloorWatcher';
 import { readConfig, writeConfig, setAgentMcp, setAgentSkillOff, setAgentCodexMemory, saveAvatar, deleteAvatar, resetConfig, onConfigWritten, configFileStamp, ensureHarnessHome, ensureClaudePermissionsAccepted, configIntegrityIssues, configDamagedPath, setGraphicsMode, allowCodexLayerFolders, withdrawCodexLayerFolder, modelForRole, HEARTBEAT_MISSION, COMPACT_MAINTENANCE_MISSION, type HarnessConfig, type ScheduledMission, pruneRecentHivesOnDisk } from './config';
 import { asAttachWant, attachDialogOptions, attachName } from '../shared/attachDialog';
 import { listDir, readFileText, readFileBinary, writeFileText, statAbs, expandTilde, folderState, searchInRoot, makeDirIn, createFileIn, renameIn, safeResolve, type SearchOptions } from './fs';
+import { canonicalizeExisting, canonicalizePending, isDeviceNamespacePath, isSameOrInsideCanonical, isUncPath, normalizeForCompare } from '../core/canonicalPath';
+import { PathAuthorizer, validateIpcSender } from './pathAuth';
+import { createTerminalOpenHandler } from './terminalOpen';
 import { readToolsStatus } from './toolsStatus';
 import type { UsageLimitsReadOptions } from '../shared/usageLimits';
 import { createContextTriggerTimer } from '../core/contextTriggerTimer';
@@ -35,7 +38,8 @@ import { applyGraphicsModeAtStartup, appliedGraphicsMode, graphicsStatus, logGra
 import { codexFolderListing, codexFoldersNeedingOk, codexLayerLoads, codexLayers, setsProjectRootMarkers } from './codexLayers';
 import { HistoryService } from './historyService';
 import { sessionTurnRead } from './sessionTurn';
-import { installSkill, listLocalSkills, loadCatalog, uninstallSkill, type LocalSkill } from './skills';
+import { installSkill, listLocalSkills, loadCatalog, resolveFaesHelperScript, resolveFaesSkillsDir, uninstallSkill, type LocalSkill } from './skills';
+import { createPreToolUseSecretGuard, createVerifyLedgerHandler } from './faesHelpers';
 import type { CodexHeldState, CodexWaitingFolder } from '../shared/codexFolders';
 import type { GraphicsStatusView } from '../shared/graphicsMode';
 import { createMissionScheduler, mergeSavedMissions, startArmingWatch, type ArmingWatch } from './automationArming';
@@ -882,6 +886,24 @@ hookServer.setNotifier((title, body) => {
   if (!Notification.isSupported()) return;
   new Notification({ title, body }).show();
 });
+hookServer.setPreToolUseGuard(
+  createPreToolUseSecretGuard({
+    isEnabled: () => readConfig().faesSecretGuard === true,
+    getTrustedAgentCwd: (agentId) => {
+      const agents = hive.registry().agents;
+      return Object.hasOwn(agents, agentId) ? agents[agentId].cwd : null;
+    },
+    authorizeGitCwd: (cwd) => pathAuthorizer.authorizeGitCwd(cwd, 'read'),
+    resolveScript: () =>
+      resolveFaesHelperScript('faes-secret-guard.mjs', {
+        isPackaged: app.isPackaged,
+        appPath: app.getAppPath(),
+        resourcesPath: process.resourcesPath,
+        userDataDir: app.getPath('userData'),
+        env: process.env
+      })
+  })
+);
 // 0.5.6: the wake carries the mail, and the app files it when the turn that
 // read it ends (wakeFiling.ts). Every typed wake is reported here by the two
 // submit sites below (pty:submit and nudgeWorker); the mover is settleInbox,
@@ -2869,6 +2891,19 @@ function skillsResourceDir(): string {
   return officePaths().bundled('skills');
 }
 
+function skillsResourceDirs(): string[] {
+  const dirs = [skillsResourceDir()];
+  const faesDir = resolveFaesSkillsDir({
+    isPackaged: app.isPackaged,
+    appPath: app.getAppPath(),
+    resourcesPath: process.resourcesPath,
+    userDataDir: app.getPath('userData'),
+    env: process.env
+  });
+  if (faesDir) dirs.push(faesDir);
+  return dirs;
+}
+
 /** Where the helper discovers `{ port, token }` for the loopback endpoint. Kept
  *  under userData (NOT the git repo, NOT mined into MemPalace). */
 function slackReplyConfigPath(): string {
@@ -4419,6 +4454,7 @@ function createWindow(opts: { floor?: boolean } = {}): BrowserWindow {
 
   win.on('closed', () => {
     allWindows.delete(win);
+    pathAuthorizer.dialogGrants.revokeForWebContents(wcId);
     // Its unsaved IDE text went with it, so the next quit must not ask about it.
     ideDirtyByWindow.forget(wcId);
     // A closed floor must not leave its terminals running headless. (Natural
@@ -4561,13 +4597,20 @@ function spawnFailReason(error?: string): SpawnFailReason {
 }
 
 ipcMain.handle('pty:spawn', async (evt, opts: AgentSpawnOptions) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return { ok: false, error: sender.error };
   if (!opts || typeof opts.id !== 'string' || typeof opts.cwd !== 'string' || typeof opts.command !== 'string') {
     return { ok: false, error: 'invalid SpawnOptions' };
   }
+  const cwdAuth = await pathAuthorizer.authorizeAgentCwd(opts.cwd, sender.webContentsId);
+  if (!cwdAuth.ok) {
+    return { ok: false, error: cwdAuth.error };
+  }
+  const validatedOpts: AgentSpawnOptions = { ...opts, cwd: cwdAuth.path };
   // Record the spawning window as the PTY's owner so its output routes ONLY back
   // to that floor, then run the shared spawn core.
   const owner = BrowserWindow.fromWebContents(evt.sender)?.webContents ?? null;
-  return spawnAgentCore(opts, owner);
+  return spawnAgentCore(validatedOpts, owner);
 });
 
 /** 0.5.5 perf, item 6: native http hooks for this Claude spawn, or the command
@@ -4684,7 +4727,7 @@ function startAgent(opts: AgentSpawnOptions, owner: Electron.WebContents | null)
     nextRestoreSlowSeq: () => ++restoreSlowSeq,
     isPackaged: () => app.isPackaged,
     worktreePaths, worktreeOrigins, worktreeBases, worktreeFinalizing, brokerGrants, BACKEND_KEY_ENV,
-    providerKeyRef, syncKeepAwake, breakerToast, skillsResourceDir, findCodexHomeForSession,
+    providerKeyRef, syncKeepAwake, breakerToast, skillsResourceDir: skillsResourceDirs, findCodexHomeForSession,
     spawnFailReason, claudeHookTransport, readConfig, ensureClaudePermissionsAccepted, modelForRole, integrations,
     // 0.5.8: the Codex folder hold, the switch of work clear and the skills started off are this app's.
     codexHold: {
@@ -5066,6 +5109,8 @@ ipcMain.on('app:readClipboardSync', (evt) => {
 
 // ─── IPC: folder picker ─────────────────────────────────────────────────────
 ipcMain.handle('dialog:chooseFolder', async (evt) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return { ok: false as const, error: sender.error };
   const win = BrowserWindow.fromWebContents(evt.sender);
   if (!win) return { ok: false as const, error: 'no window' };
   const res = await dialog.showOpenDialog(win, {
@@ -5073,23 +5118,15 @@ ipcMain.handle('dialog:chooseFolder', async (evt) => {
     title: 'Pick a folder'
   });
   if (res.canceled || res.filePaths.length === 0) return { ok: false as const, error: 'cancelled' };
+  await pathAuthorizer.dialogGrants.grant(res.filePaths[0], sender.webContentsId);
   return { ok: true as const, path: res.filePaths[0] };
 });
 
 // ─── IPC: Terminal.app at a folder ──────────────────────────────────────────
-ipcMain.handle('terminal:openAtFolder', async (_evt, cwd: unknown) => {
-  if (typeof cwd !== 'string' || cwd.length === 0) return { ok: false, error: 'invalid cwd' };
-  return new Promise<{ ok: boolean; error?: string }>((resolve) => {
-    const p = spawn('open', ['-a', 'Terminal', cwd]);
-    let err = '';
-    p.stderr.on('data', (d) => { err += d.toString(); });
-    p.on('error', (e) => resolve({ ok: false, error: e.message }));
-    p.on('close', (code) => {
-      if (code === 0) resolve({ ok: true });
-      else resolve({ ok: false, error: err.trim() || `open exited ${code}` });
-    });
-  });
-});
+ipcMain.handle(
+  'terminal:openAtFolder',
+  createTerminalOpenHandler({ checkTrustedIpcSender, pathAuthorizer: () => pathAuthorizer })
+);
 ipcMain.handle('integrations:list', (evt) => {
   return integrations.listRecordsRedacted();
 });
@@ -5303,7 +5340,79 @@ ipcMain.handle('graphics:restart', () => {
 const DEV_NO_GOD = !app.isPackaged && (process.argv.includes('--no-god') || process.env.MD_NO_GOD === '1');
 if (DEV_NO_GOD) console.log('[dev] --no-god: the orchestrator will not be spawned');
 ipcMain.handle('dev:noGod', (): boolean => DEV_NO_GOD);
-ipcMain.handle('config:update', (_evt, patch: Partial<HarnessConfig>) => updateLocalConfig(patch));
+ipcMain.handle('config:update', async (evt, patch: Partial<HarnessConfig>) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) throw new Error(sender.error);
+  const current = readConfig();
+  const safePatch: Partial<HarnessConfig> = patch && typeof patch === 'object' ? { ...patch } : {};
+
+  if ('harnessHome' in safePatch && safePatch.harnessHome !== undefined) {
+    if (typeof safePatch.harnessHome !== 'string' || !safePatch.harnessHome.trim()) {
+      throw new Error('invalid harnessHome');
+    }
+    const expandedHome = expandTilde(safePatch.harnessHome);
+    if (isDeviceNamespacePath(expandedHome) || isUncPath(expandedHome) || !isAbsolute(expandedHome)) {
+      throw new Error('invalid harnessHome path');
+    }
+    const userDataNorm = normalizeForCompare(resolve(app.getPath('userData')));
+    if (isSameOrInsideCanonical(userDataNorm, resolve(expandedHome))) {
+      throw new Error('harnessHome cannot be inside internal userData');
+    }
+    const curHome = current.harnessHome ? normalizeForCompare(resolve(current.harnessHome)) : null;
+    const nextHomeNorm = normalizeForCompare(resolve(expandedHome));
+    if (current.onboardingComplete && curHome && curHome !== nextHomeNorm) {
+      const realCandidate = await canonicalizeExisting(expandedHome);
+      const isRecent = (current.recentHives ?? []).some(
+        (h) => normalizeForCompare(resolve(expandTilde(h))) === nextHomeNorm
+      );
+      const hasGrant = realCandidate
+        ? pathAuthorizer.dialogGrants.has(realCandidate, sender.webContentsId)
+        : false;
+      if (!isRecent && !hasGrant) {
+        throw new Error('changing harnessHome requires folder dialog selection');
+      }
+    }
+  }
+
+  if ('registeredRepos' in safePatch && safePatch.registeredRepos !== undefined) {
+    if (!Array.isArray(safePatch.registeredRepos)) {
+      throw new Error('invalid registeredRepos');
+    }
+    const existingSet = new Set<string>();
+    for (const r of current.registeredRepos ?? []) {
+      const unc = isUncPath(r);
+      const c = await canonicalizeExisting(r, { allowUnc: unc });
+      existingSet.add(normalizeForCompare(c ?? resolve(expandTilde(r))));
+    }
+    const validatedRepos: string[] = [];
+    for (const rawRepo of safePatch.registeredRepos) {
+      if (typeof rawRepo !== 'string' || !rawRepo.trim()) continue;
+      const expanded = expandTilde(rawRepo);
+      const normCandidate = normalizeForCompare(
+        (await canonicalizeExisting(expanded, { allowUnc: isUncPath(expanded) })) ?? resolve(expanded)
+      );
+      if (existingSet.has(normCandidate)) {
+        validatedRepos.push(rawRepo);
+        continue;
+      }
+      const regAuth = await pathAuthorizer.authorizeProjectRegistration(rawRepo, sender.webContentsId);
+      if (!regAuth.ok) {
+        throw new Error(regAuth.error);
+      }
+      validatedRepos.push(regAuth.path);
+    }
+    safePatch.registeredRepos = validatedRepos;
+  }
+
+  if ('faesSecretGuard' in safePatch && safePatch.faesSecretGuard !== undefined && typeof safePatch.faesSecretGuard !== 'boolean') {
+    throw new Error('invalid faesSecretGuard');
+  }
+  if ('faesVerificationLedger' in safePatch && safePatch.faesVerificationLedger !== undefined && typeof safePatch.faesVerificationLedger !== 'boolean') {
+    throw new Error('invalid faesVerificationLedger');
+  }
+
+  return updateLocalConfig(safePatch);
+});
 
 function updateLocalConfig(patch: Partial<HarnessConfig>): HarnessConfig {
   // The cap on a context rule's message holds for this call too, not only for
@@ -5398,29 +5507,93 @@ ipcMain.handle('config:ensureHome', (_evt, path: unknown) => {
 // before it is used. Read only: nothing is created or written.
 ipcMain.handle('folder:state', (_evt, path: unknown) => folderState(path));
 
+// Narrowly scoped Hive onboarding probe: returns only 'workspace' | 'file' | null
+// without exposing arbitrary filesystem metadata or file paths.
+ipcMain.handle('folder:probeHive', async (evt, rawPath: unknown): Promise<'workspace' | 'file' | null> => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return null;
+  if (typeof rawPath !== 'string' || !rawPath.trim() || rawPath.length > 4096 || rawPath.includes('\0')) {
+    return null;
+  }
+  const expanded = expandTilde(rawPath);
+  if (!isAbsolute(expanded) || isDeviceNamespacePath(expanded) || isUncPath(expanded)) return null;
+  const userDataReal = (await canonicalizeExisting(app.getPath('userData'))) ?? resolve(app.getPath('userData'));
+  const resolved = resolve(expanded);
+  if (isSameOrInsideCanonical(userDataReal, resolved)) return null;
+
+  const cfg = readConfig();
+  const realExisting = await canonicalizeExisting(resolved);
+  const hasGrant = realExisting ? pathAuthorizer.dialogGrants.has(realExisting, sender.webContentsId) : false;
+  const isKnownHive = [cfg.harnessHome, ...(cfg.recentHives ?? [])].some(
+    (h) => typeof h === 'string' && h.trim() && normalizeForCompare(resolve(expandTilde(h))) === normalizeForCompare(resolved)
+  );
+  const isDefaultHome = normalizeForCompare(resolved) === normalizeForCompare(join(homedir(), 'HarnessAgents'));
+  if (cfg.onboardingComplete && !hasGrant && !isKnownHive && !isDefaultHome) {
+    return null;
+  }
+
+  try {
+    const st = lstatSync(resolved);
+    if (st.isSymbolicLink()) return null;
+    if (st.isFile()) return 'file';
+    if (st.isDirectory()) {
+      const agentsDir = join(resolved, 'hive', 'agents');
+      try {
+        const ast = lstatSync(agentsDir);
+        if (!ast.isSymbolicLink() && ast.isDirectory()) return 'workspace';
+      } catch { /* not a hive workspace */ }
+    }
+  } catch { /* absent or unreadable */ }
+  return null;
+});
+
 // Change the harnessHome folder. Because every derived path (hive root, palace,
 // sock, agent dirs) resolves lazily through getHome(), the only real work is
 // optionally MOVING the existing hive + palace and relaunching so every service
 // re-binds against the new root. mode: 'move' copies the data (old kept as a
 // safety net), 'fresh' just re-points and bootstraps an empty home.
-ipcMain.handle('config:changeHome', async (_evt, payload: unknown) => {
+ipcMain.handle('config:changeHome', async (evt, payload: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return sender;
   const p = (payload ?? {}) as { newHome?: unknown; mode?: unknown };
-  if (typeof p.newHome !== 'string' || !p.newHome) return { ok: false, error: 'invalid newHome' };
+  if (typeof p.newHome !== 'string' || !p.newHome.trim() || p.newHome.length > 4096 || p.newHome.includes('\0')) {
+    return { ok: false, error: 'invalid newHome' };
+  }
   const mode: 'move' | 'fresh' = p.mode === 'fresh' ? 'fresh' : 'move';
-  // expandTilde BEFORE resolve: both UI callers feed a folder-dialog result
-  // (always absolute), but the hive picker's recents list can serve a literal
-  // "~/…" persisted by a pre-#140 build — resolve() would anchor that at cwd
-  // and the app would relaunch against a real directory named "~". Same
-  // defence-in-depth-at-the-consumer rule as expandTilde's own doc.
-  const newHome = resolve(expandTilde(p.newHome));
-  const oldRaw = readConfig().harnessHome;
-  const oldHome = oldRaw ? resolve(oldRaw) : null;
+  const expanded = expandTilde(p.newHome);
+  if (!isAbsolute(expanded) || isDeviceNamespacePath(expanded) || isUncPath(expanded)) {
+    return { ok: false, error: 'invalid newHome path' };
+  }
+  const newHome = await canonicalizePending(expanded);
+  if (!newHome) return { ok: false, error: 'invalid newHome path' };
+
+  const userDataReal = (await canonicalizeExisting(app.getPath('userData'))) ?? resolve(app.getPath('userData'));
+  if (isSameOrInsideCanonical(userDataReal, newHome) || isSameOrInsideCanonical(newHome, userDataReal)) {
+    return { ok: false, error: 'Pick a folder outside the application data directory.' };
+  }
+
+  const cfgNow = readConfig();
+  const existingNewHome = await canonicalizeExisting(newHome);
+  const hasGrant = existingNewHome
+    ? pathAuthorizer.dialogGrants.has(existingNewHome, sender.webContentsId)
+    : false;
+  const isRecent = (cfgNow.recentHives ?? []).some(
+    (h) => typeof h === 'string' && h.trim() && normalizeForCompare(resolve(expandTilde(h))) === normalizeForCompare(newHome)
+  );
+  const isDefault = normalizeForCompare(newHome) === normalizeForCompare(join(homedir(), 'HarnessAgents'));
+  if (!hasGrant && !isRecent && !isDefault) {
+    return { ok: false, error: 'Changing home folder requires selecting a folder via the folder dialog.' };
+  }
+
+  const oldRaw = cfgNow.harnessHome;
+  const oldHome = oldRaw ? ((await canonicalizeExisting(oldRaw)) ?? resolve(oldRaw)) : null;
 
   // Guard against same-folder / nested-folder (a move would self-copy forever).
   if (oldHome) {
-    if (newHome === oldHome) return { ok: false, error: 'That is already the current home folder.' };
-    const a = newHome + sep, b = oldHome + sep;
-    if (a.startsWith(b) || b.startsWith(a)) {
+    if (normalizeForCompare(newHome) === normalizeForCompare(oldHome)) {
+      return { ok: false, error: 'That is already the current home folder.' };
+    }
+    if (isSameOrInsideCanonical(oldHome, newHome) || isSameOrInsideCanonical(newHome, oldHome)) {
       return { ok: false, error: 'Pick a folder that is not inside (or a parent of) the current home.' };
     }
   }
@@ -5507,11 +5680,47 @@ ipcMain.handle('config:changeHome', async (_evt, payload: unknown) => {
  *
  *  Directory packages such as macOS .app bundles can execute through
  *  openPath too. Every kind of path is selected in its parent instead. */
-ipcMain.handle('fs:revealPath', async (_evt, p: unknown) => {
+const pathAuthorizer = new PathAuthorizer({
+  harnessHome: () => readConfig().harnessHome,
+  registeredRepos: () => readConfig().registeredRepos ?? [],
+  userDataDir: () => app.getPath('userData'),
+  agentCwds: () => [
+    ...Object.values(hive.registry().agents).map((a) => a.cwd),
+    ...ptyManager.list().map((p) => p.cwd)
+  ],
+  worktreePaths: () => [
+    ...worktreePaths.values(),
+    ...[...preservedWorktrees.values()].map((e) => e.wtPath)
+  ],
+  bundledSkillsDir: skillsResourceDir,
+  bundledSkillsDirs: skillsResourceDirs
+});
+
+function checkTrustedIpcSender(
+  evt: Electron.IpcMainInvokeEvent
+): { ok: true; webContentsId: number } | { ok: false; error: string } {
+  const win = BrowserWindow.fromWebContents(evt.sender);
+  const check = validateIpcSender({
+    hasWindow: !!win,
+    isDestroyed: !win || win.isDestroyed() || evt.sender.isDestroyed(),
+    isMainFrame: !!evt.senderFrame && evt.senderFrame === evt.sender.mainFrame,
+    frameUrl: evt.senderFrame?.url ?? evt.sender.getURL(),
+    ownPages: { rendererUrl, rendererDir: join(__dirname, '../renderer') }
+  });
+  if (!check.ok) return check;
+  return { ok: true, webContentsId: evt.sender.id };
+}
+
+/** Reveal a file or folder in Finder/Explorer. Only authorized scopes may be revealed. */
+ipcMain.handle('fs:revealPath', async (evt, p: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return sender;
   if (typeof p !== 'string' || !p.length || p.length > 4096 || p.includes('\0')) {
     return { ok: false, error: 'bad request' };
   }
-  const st = await statAbs(p);
+  const auth = await pathAuthorizer.authorizeAbsPath(p, 'reveal', sender.webContentsId);
+  if (!auth.ok) return { ok: false, error: auth.error };
+  const st = await statAbs(auth.path);
   if (!st.exists) return { ok: false, error: 'not found' };
   try {
     shell.showItemInFolder(st.path);
@@ -5528,16 +5737,29 @@ ipcMain.handle('fs:revealPath', async (_evt, p: unknown) => {
  * click in a tree — and the tree is one row tall, so the click that deletes
  * the file is one pixel from the click that opens it.
  */
-ipcMain.handle('fs:trash', async (_evt, root: unknown, rel: unknown) => {
+ipcMain.handle('fs:trash', async (evt, root: unknown, rel: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return sender;
   if (typeof root !== 'string' || typeof rel !== 'string') return { ok: false, error: 'invalid args' };
   if (!rel.trim() || rel.includes('\0')) return { ok: false, error: 'invalid args' };
-  const abs = await safeResolve(root, rel);
-  if (!abs) return { ok: false, error: 'path escapes root' };
-  // Trashing the root itself would take the workspace with it.
-  if (abs === await safeResolve(root, '')) return { ok: false, error: 'that is the workspace itself' };
+  const auth = await pathAuthorizer.authorizeFsTarget(root, rel, 'trash', sender.webContentsId);
+  if (!auth.ok) return { ok: false, error: auth.error };
   try {
-    await shell.trashItem(abs);
-    return { ok: true as const, path: abs };
+    // Re-verify immediately before shell.trashItem (path-based API; narrows TOCTOU
+    // and blocks symlinks/junctions, though kernel-level races cannot be eliminated).
+    const ls = lstatSync(auth.path);
+    if (ls.isSymbolicLink()) {
+      return { ok: false, error: 'refused: target is a symlink or junction' };
+    }
+    const realAfter = await canonicalizeExisting(auth.path, { allowUnc: isUncPath(auth.path) });
+    if (!realAfter || normalizeForCompare(realAfter) !== normalizeForCompare(auth.path)) {
+      return { ok: false, error: 'refused: target path changed before trash' };
+    }
+    if (auth.root && normalizeForCompare(realAfter) === normalizeForCompare(auth.root)) {
+      return { ok: false, error: 'cannot trash workspace root' };
+    }
+    await shell.trashItem(realAfter);
+    return { ok: true as const, path: realAfter };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
@@ -5692,7 +5914,7 @@ ipcMain.handle('tools:status', () => readToolsStatus(memory));
 ipcMain.handle('skills:local', (_evt, cwd: unknown): LocalSkill[] => {
   const cfg = readConfig();
   const cwds = [...(typeof cwd === 'string' && cwd ? [cwd] : []), ...(cfg.registeredRepos ?? [])];
-  try { return listLocalSkills({ cwds, bundledDir: skillsResourceDir() }); } catch (e) { console.error('[skills] local scan failed:', e); return []; }
+  try { return listLocalSkills({ cwds, bundledDirs: skillsResourceDirs() }); } catch (e) { console.error('[skills] local scan failed:', e); return []; }
 });
 ipcMain.handle('skills:catalog', (_evt, force: unknown) =>
   loadCatalog(join(app.getPath('userData'), 'skill-catalog.json'), { force: force === true }));
@@ -5700,6 +5922,24 @@ ipcMain.handle('skills:install', (_evt, url: unknown, name: unknown) => {
   if (typeof url !== 'string' || typeof name !== 'string') return { ok: false as const, error: 'bad request' };
   return installSkill(url, name);
 });
+ipcMain.handle(
+  'faes:verifyLedger',
+  createVerifyLedgerHandler({
+    checkTrustedIpcSender: (evt) => checkTrustedIpcSender(evt as Electron.IpcMainInvokeEvent),
+    isEnabled: () => readConfig().faesVerificationLedger === true,
+    authorizeRepoRoot: (rawRoot, webContentsId) => pathAuthorizer.authorizeGitCwd(rawRoot, 'read', webContentsId),
+    authorizeLedgerFile: (authRoot, rel, webContentsId) =>
+      pathAuthorizer.authorizeFsTarget(authRoot, rel, 'read', webContentsId),
+    resolveScript: () =>
+      resolveFaesHelperScript('verify-ledger.py', {
+        isPackaged: app.isPackaged,
+        appPath: app.getAppPath(),
+        resourcesPath: process.resourcesPath,
+        userDataDir: app.getPath('userData'),
+        env: process.env
+      })
+  })
+);
 ipcMain.handle('skills:uninstall', (_evt, path: unknown) => {
   if (typeof path !== 'string') return { ok: false as const, error: 'bad request' };
   return uninstallSkill(path, { cwds: readConfig().registeredRepos ?? [] });
@@ -5809,83 +6049,234 @@ ipcMain.handle('missions:save', (_evt, missions: unknown) => {
 });
 ipcMain.handle('workers:history', () => listWorkerHistory());
 
-ipcMain.handle('fs:listDir', (_evt, root: unknown, rel: unknown) => {
+ipcMain.handle('fs:listDir', async (evt, root: unknown, rel: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return sender;
   if (typeof root !== 'string' || typeof rel !== 'string') return { ok: false, error: 'invalid args' };
-  return listDir(root, rel);
+  const auth = await pathAuthorizer.authorizeFsTarget(root, rel, 'read', sender.webContentsId);
+  if (!auth.ok) return { ok: false, error: auth.error };
+  const targetRoot = auth.root ?? root;
+  return listDir(targetRoot, rel, { allowUncRoot: isUncPath(targetRoot) });
 });
-ipcMain.handle('fs:readFile', (_evt, root: unknown, rel: unknown) => {
+ipcMain.handle('fs:readFile', async (evt, root: unknown, rel: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return sender;
   if (typeof root !== 'string' || typeof rel !== 'string') return { ok: false, error: 'invalid args' };
-  return readFileText(root, rel);
+  const auth = await pathAuthorizer.authorizeFsTarget(root, rel, 'read', sender.webContentsId);
+  if (!auth.ok) return { ok: false, error: auth.error };
+  const targetRoot = auth.root ?? root;
+  return readFileText(targetRoot, rel, { allowUncRoot: isUncPath(targetRoot) });
 });
-ipcMain.handle('fs:readBinary', (_evt, root: unknown, rel: unknown) => {
+ipcMain.handle('fs:readBinary', async (evt, root: unknown, rel: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return sender;
   if (typeof root !== 'string' || typeof rel !== 'string') return { ok: false, error: 'invalid args' };
-  return readFileBinary(root, rel);
+  const auth = await pathAuthorizer.authorizeFsTarget(root, rel, 'read', sender.webContentsId);
+  if (!auth.ok) return { ok: false, error: auth.error };
+  const targetRoot = auth.root ?? root;
+  return readFileBinary(targetRoot, rel, undefined, { allowUncRoot: isUncPath(targetRoot) });
 });
-ipcMain.handle('fs:writeFile', (_evt, root: unknown, rel: unknown, content: unknown) => {
+ipcMain.handle('fs:writeFile', async (evt, root: unknown, rel: unknown, content: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return sender;
   if (typeof root !== 'string' || typeof rel !== 'string' || typeof content !== 'string') return { ok: false, error: 'invalid args' };
-  return writeFileText(root, rel, content);
+  const auth = await pathAuthorizer.authorizeFsTarget(root, rel, 'write', sender.webContentsId);
+  if (!auth.ok) return { ok: false, error: auth.error };
+  const targetRoot = auth.root ?? root;
+  return writeFileText(targetRoot, rel, content, { allowUncRoot: isUncPath(targetRoot) });
 });
-ipcMain.handle('fs:statAbs', (_evt, p: unknown) => {
+ipcMain.handle('fs:statAbs', async (evt, p: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return { exists: false, isFile: false, path: '' };
   if (typeof p !== 'string' || p.length > 4096 || p.includes('\0')) return { exists: false, isFile: false, path: '' };
-  return statAbs(p);
+  const auth = await pathAuthorizer.authorizeAbsPath(p, 'stat', sender.webContentsId);
+  if (!auth.ok) return { exists: false, isFile: false, path: '' };
+  return statAbs(auth.path);
 });
-ipcMain.handle('fs:search', (_evt, root: unknown, query: unknown, opts: unknown) => {
+ipcMain.handle('fs:search', async (evt, root: unknown, query: unknown, opts: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return sender;
   if (typeof root !== 'string' || typeof query !== 'string') return { ok: false, error: 'invalid args' };
-  return searchInRoot(root, query, opts && typeof opts === 'object' ? (opts as SearchOptions) : {});
+  const auth = await pathAuthorizer.authorizeFsRoot(root, 'read', sender.webContentsId);
+  if (!auth.ok) return { ok: false, error: auth.error };
+  const rawInternal: string[] = [app.getPath('userData')];
+  const home = readConfig().harnessHome;
+  if (home) rawInternal.push(join(home, 'roster.json'), join(home, 'roster-backups'));
+  const internalRoots: string[] = [];
+  for (const r of rawInternal) {
+    const c = await canonicalizePending(r);
+    if (c) internalRoots.push(c);
+  }
+  const rawOpts = opts && typeof opts === 'object' ? (opts as SearchOptions) : {};
+  const safeOpts: SearchOptions = {
+    regex: rawOpts.regex,
+    caseSensitive: rawOpts.caseSensitive,
+    wholeWord: rawOpts.wholeWord,
+    maxHits: rawOpts.maxHits,
+    timeBudgetMs: rawOpts.timeBudgetMs,
+    allowUncRoot: isUncPath(auth.path),
+    skipDir: (abs: string) => internalRoots.some((ir) => isSameOrInsideCanonical(ir, abs))
+  };
+  return searchInRoot(auth.path, query, safeOpts);
 });
-ipcMain.handle('fs:mkdir', (_evt, root: unknown, rel: unknown) => {
+ipcMain.handle('fs:mkdir', async (evt, root: unknown, rel: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return sender;
   if (typeof root !== 'string' || typeof rel !== 'string') return { ok: false, error: 'invalid args' };
-  return makeDirIn(root, rel);
+  const auth = await pathAuthorizer.authorizeFsTarget(root, rel, 'write', sender.webContentsId);
+  if (!auth.ok) return { ok: false, error: auth.error };
+  const targetRoot = auth.root ?? root;
+  return makeDirIn(targetRoot, rel, { allowUncRoot: isUncPath(targetRoot) });
 });
-ipcMain.handle('fs:createFile', (_evt, root: unknown, rel: unknown) => {
+ipcMain.handle('fs:createFile', async (evt, root: unknown, rel: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return sender;
   if (typeof root !== 'string' || typeof rel !== 'string') return { ok: false, error: 'invalid args' };
-  return createFileIn(root, rel);
+  const auth = await pathAuthorizer.authorizeFsTarget(root, rel, 'write', sender.webContentsId);
+  if (!auth.ok) return { ok: false, error: auth.error };
+  const targetRoot = auth.root ?? root;
+  return createFileIn(targetRoot, rel, { allowUncRoot: isUncPath(targetRoot) });
 });
-ipcMain.handle('fs:rename', (_evt, root: unknown, from: unknown, to: unknown) => {
+ipcMain.handle('fs:rename', async (evt, root: unknown, from: unknown, to: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return sender;
   if (typeof root !== 'string' || typeof from !== 'string' || typeof to !== 'string') return { ok: false, error: 'invalid args' };
-  return renameIn(root, from, to);
+  const auth = await pathAuthorizer.authorizeFsRename(root, from, to, sender.webContentsId);
+  if (!auth.ok) return { ok: false, error: auth.error };
+  return renameIn(auth.root, from, to, { allowUncRoot: isUncPath(auth.root) });
 });
 
-ipcMain.handle('git:isRepo', (_evt, cwd: unknown) => (typeof cwd === 'string' ? isRepo(cwd) : false));
-ipcMain.handle('git:mainRepo', (_evt, cwd: unknown) => (typeof cwd === 'string' && cwd ? mainRepoRoot(cwd) : null));
-ipcMain.handle('git:branch', (_evt, cwd: unknown) => (typeof cwd === 'string' ? getBranch(cwd) : { error: 'invalid cwd' }));
-ipcMain.handle('git:status', (_evt, cwd: unknown) => (typeof cwd === 'string' ? getStatus(cwd) : { error: 'invalid cwd' }));
-ipcMain.handle('git:log', (_evt, cwd: unknown, n: unknown) => {
+ipcMain.handle('git:isRepo', async (evt, cwd: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok || typeof cwd !== 'string') return false;
+  const auth = await pathAuthorizer.authorizeGitCwd(cwd, 'read', sender.webContentsId);
+  if (!auth.ok) return false;
+  return isRepo(auth.path);
+});
+ipcMain.handle('git:mainRepo', async (evt, cwd: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok || typeof cwd !== 'string' || !cwd) return null;
+  const auth = await pathAuthorizer.authorizeGitCwd(cwd, 'read', sender.webContentsId);
+  if (!auth.ok) return null;
+  const root = await mainRepoRoot(auth.path);
+  if (!root) return null;
+  const rootAuth = await pathAuthorizer.authorizeGitCwd(root, 'read', sender.webContentsId);
+  return rootAuth.ok ? rootAuth.path : null;
+});
+ipcMain.handle('git:branch', async (evt, cwd: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return { error: sender.error };
   if (typeof cwd !== 'string') return { error: 'invalid cwd' };
-  return getLog(cwd, typeof n === 'number' ? Math.min(500, Math.max(1, n)) : 50);
+  const auth = await pathAuthorizer.authorizeGitCwd(cwd, 'read', sender.webContentsId);
+  if (!auth.ok) return { error: auth.error };
+  return getBranch(auth.path);
 });
-ipcMain.handle('git:branches', (_evt, cwd: unknown) => (typeof cwd === 'string' ? getBranches(cwd) : { error: 'invalid cwd' }));
-ipcMain.handle('git:aheadBehind', (_evt, cwd: unknown) => (typeof cwd === 'string' ? getAheadBehind(cwd) : { error: 'invalid cwd' }));
-ipcMain.handle('git:diff', (_evt, cwd: unknown, relPath: unknown) => {
+ipcMain.handle('git:status', async (evt, cwd: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return { error: sender.error };
+  if (typeof cwd !== 'string') return { error: 'invalid cwd' };
+  const auth = await pathAuthorizer.authorizeGitCwd(cwd, 'read', sender.webContentsId);
+  if (!auth.ok) return { error: auth.error };
+  return getStatus(auth.path);
+});
+ipcMain.handle('git:log', async (evt, cwd: unknown, n: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return { error: sender.error };
+  if (typeof cwd !== 'string') return { error: 'invalid cwd' };
+  const auth = await pathAuthorizer.authorizeGitCwd(cwd, 'read', sender.webContentsId);
+  if (!auth.ok) return { error: auth.error };
+  return getLog(auth.path, typeof n === 'number' ? Math.min(500, Math.max(1, n)) : 50);
+});
+ipcMain.handle('git:branches', async (evt, cwd: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return { error: sender.error };
+  if (typeof cwd !== 'string') return { error: 'invalid cwd' };
+  const auth = await pathAuthorizer.authorizeGitCwd(cwd, 'read', sender.webContentsId);
+  if (!auth.ok) return { error: auth.error };
+  return getBranches(auth.path);
+});
+ipcMain.handle('git:aheadBehind', async (evt, cwd: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return { error: sender.error };
+  if (typeof cwd !== 'string') return { error: 'invalid cwd' };
+  const auth = await pathAuthorizer.authorizeGitCwd(cwd, 'read', sender.webContentsId);
+  if (!auth.ok) return { error: auth.error };
+  return getAheadBehind(auth.path);
+});
+ipcMain.handle('git:diff', async (evt, cwd: unknown, relPath: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return sender;
   if (typeof cwd !== 'string' || typeof relPath !== 'string') return { ok: false, error: 'invalid args' };
-  return getDiff(cwd, relPath);
+  const auth = await pathAuthorizer.authorizeGitCwd(cwd, 'read', sender.webContentsId);
+  if (!auth.ok) return { ok: false, error: auth.error };
+  return getDiff(auth.path, relPath, { allowUncRoot: isUncPath(auth.path) });
 });
-ipcMain.handle('git:logGraph', (_evt, cwd: unknown, n: unknown, skip: unknown) => {
+ipcMain.handle('git:logGraph', async (evt, cwd: unknown, n: unknown, skip: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return { error: sender.error };
   if (typeof cwd !== 'string') return { error: 'invalid args' };
+  const auth = await pathAuthorizer.authorizeGitCwd(cwd, 'read', sender.webContentsId);
+  if (!auth.ok) return { error: auth.error };
   const count = Math.min(500, Math.max(1, typeof n === 'number' ? n : 200));
-  return getLogGraph(cwd, count, Math.max(0, typeof skip === 'number' ? skip : 0));
+  return getLogGraph(auth.path, count, Math.max(0, typeof skip === 'number' ? skip : 0));
 });
-ipcMain.handle('git:commitFiles', (_evt, cwd: unknown, sha: unknown) => {
+ipcMain.handle('git:commitFiles', async (evt, cwd: unknown, sha: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return { error: sender.error };
   if (typeof cwd !== 'string' || typeof sha !== 'string') return { error: 'invalid args' };
-  return getCommitFiles(cwd, sha);
+  const auth = await pathAuthorizer.authorizeGitCwd(cwd, 'read', sender.webContentsId);
+  if (!auth.ok) return { error: auth.error };
+  return getCommitFiles(auth.path, sha);
 });
-ipcMain.handle('git:showFile', (_evt, cwd: unknown, rev: unknown, relPath: unknown) => {
+ipcMain.handle('git:showFile', async (evt, cwd: unknown, rev: unknown, relPath: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return sender;
   if (typeof cwd !== 'string' || typeof rev !== 'string' || typeof relPath !== 'string') return { ok: false, error: 'invalid args' };
-  return getFileAtRev(cwd, rev, relPath);
+  const auth = await pathAuthorizer.authorizeGitCwd(cwd, 'read', sender.webContentsId);
+  if (!auth.ok) return { ok: false, error: auth.error };
+  return getFileAtRev(auth.path, rev, relPath, { allowUncRoot: isUncPath(auth.path) });
 });
-ipcMain.handle('git:compareRefs', (_evt, cwd: unknown, base: unknown, head: unknown, mode: unknown) => {
+ipcMain.handle('git:compareRefs', async (evt, cwd: unknown, base: unknown, head: unknown, mode: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return { error: sender.error };
   if (typeof cwd !== 'string' || typeof base !== 'string' || typeof head !== 'string') return { error: 'invalid args' };
-  return compareRefs(cwd, base, head, mode === 'two' ? 'two' : 'three');
+  const auth = await pathAuthorizer.authorizeGitCwd(cwd, 'read', sender.webContentsId);
+  if (!auth.ok) return { error: auth.error };
+  return compareRefs(auth.path, base, head, mode === 'two' ? 'two' : 'three');
 });
-ipcMain.handle('git:worktrees', (_evt, cwd: unknown) => (typeof cwd === 'string' ? listWorktrees(cwd) : { error: 'invalid args' }));
-ipcMain.handle('git:checkout', (_evt, cwd: unknown, ref: unknown, detach: unknown) => {
+ipcMain.handle('git:worktrees', async (evt, cwd: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return { error: sender.error };
+  if (typeof cwd !== 'string') return { error: 'invalid args' };
+  const auth = await pathAuthorizer.authorizeGitCwd(cwd, 'read', sender.webContentsId);
+  if (!auth.ok) return { error: auth.error };
+  return listWorktrees(auth.path);
+});
+ipcMain.handle('git:checkout', async (evt, cwd: unknown, ref: unknown, detach: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return sender;
   if (typeof cwd !== 'string' || typeof ref !== 'string') return { ok: false, error: 'invalid args' };
+  const auth = await pathAuthorizer.authorizeGitCwd(cwd, 'checkout', sender.webContentsId);
+  if (!auth.ok) return { ok: false, error: auth.error };
+
   // Never swap files under an agent that is working: a terminal in this tree
-  // that wrote output in the last 10 seconds counts as mid run.
-  const busy = ptyManager.list().find((p) =>
-    (p.cwd === cwd || p.cwd.startsWith(cwd.endsWith('/') ? cwd : `${cwd}/`)) && Date.now() - p.lastOutputAt < 10_000);
-  if (busy) return { ok: false, error: `an agent is actively working in this repo (${busy.id}) — try again when it goes quiet` };
-  return checkoutRef(cwd, ref, detach === true);
+  // (or a nested worktree) that wrote output in the last 10 seconds counts as mid run.
+  const now = Date.now();
+  const activePtys = ptyManager.list().filter((p) => now - p.lastOutputAt < 10_000);
+  for (const p of activePtys) {
+    const ptyReal = (await canonicalizeExisting(p.cwd, { allowUnc: isUncPath(p.cwd) })) ?? p.cwd;
+    if (isSameOrInsideCanonical(auth.path, ptyReal) || isSameOrInsideCanonical(ptyReal, auth.path)) {
+      return { ok: false, error: `an agent is actively working in this repo (${p.id}) — try again when it goes quiet` };
+    }
+    const wt = worktreePaths.get(p.id);
+    if (wt) {
+      const wtReal = (await canonicalizeExisting(wt, { allowUnc: isUncPath(wt) })) ?? wt;
+      if (isSameOrInsideCanonical(auth.path, wtReal) || isSameOrInsideCanonical(wtReal, auth.path)) {
+        return { ok: false, error: `an agent is actively working in this repo (${p.id}) — try again when it goes quiet` };
+      }
+    }
+  }
+  return checkoutRef(auth.path, ref, detach === true);
 });
 
 // 0.5.3, feature 24: the worktree list (main/worktreeAdmin.ts holds the rules).
@@ -5960,14 +6351,13 @@ ipcMain.handle('models:catalog', async (_evt, force: unknown) =>
 
 /** Reveal a skill on disk. `openExternal` is deliberately https-only, so a
  *  file:// URL cannot (and should not) be smuggled through it. */
-ipcMain.handle('skills:reveal', (_evt, path: unknown) => {
+ipcMain.handle('skills:reveal', async (evt, path: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) return sender;
   if (typeof path !== 'string' || !path.trim()) return { ok: false, error: 'bad request' };
-  const skillRoots = [join(homedir(), '.claude', 'skills'), join(homedir(), '.config', 'opencode')];
-  const target = resolve(path);
-  const inRoot = skillRoots.some((r) => target.startsWith(resolve(r) + sep))
-    || (readConfig().registeredRepos ?? []).some((c) => target.startsWith(resolve(c) + sep));
-  if (!inRoot) return { ok: false, error: 'outside a managed skills directory' };
-  shell.showItemInFolder(target);
+  const auth = await pathAuthorizer.authorizeSkillReveal(path, sender.webContentsId);
+  if (!auth.ok) return { ok: false, error: auth.error };
+  shell.showItemInFolder(auth.path);
   return { ok: true };
 });
 

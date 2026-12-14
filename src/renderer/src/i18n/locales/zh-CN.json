@@ -203,6 +203,13 @@
       "allow": "允许"
     },
     "title": "设置",
+    "faes": {
+      "title": "FAES 安全与验证",
+      "secretGuard": "FAES 密钥防护（可选启用）",
+      "secretGuardDesc": "在识别到的直接 git commit 命令前使用标准 FAES 助手检查已暂存更改，并在发现密钥或执行出错时阻止提交。默认关闭；不覆盖 git 别名、自定义包装脚本、非 Bash 工具或 git push。",
+      "verificationLedger": "FAES 验证台账（可选启用）",
+      "verificationLedgerDesc": "启用对已授权项目中 verification-ledger.tsv 模式与源文件指纹的显式检查（需系统安装 Python 3）。默认关闭；不会在每次智能体操作时自动运行。"
+    },
     "changeHomeTitle": "更改主文件夹",
     "resetTitle": "重置一切？",
     "close": "关闭",
@@ -1457,7 +1464,25 @@
     "deleted": "已删除",
     "renamed": "已重命名",
     "unmerged": "未合并",
-    "copyPath": "复制路径"
+    "copyPath": "复制路径",
+    "ledger": {
+      "verifyButton": "验证台账",
+      "verifyTitle": "验证 verification-ledger.tsv 模式与源文件指纹",
+      "running": "验证中…",
+      "noRepoContext": "没有可用的已授权仓库上下文。",
+      "ipcFailed": "主进程中的验证请求失败。",
+      "unexpectedResponse": "收到意外的验证响应。",
+      "status": {
+        "passed": "台账已通过验证",
+        "failed": "台账检查未通过",
+        "error": "台账验证出错",
+        "missing-ledger": "未找到验证台账",
+        "python-unavailable": "Python 3 不可用",
+        "unauthorized": "未授权的仓库路径",
+        "disabled": "验证台账已禁用",
+        "timeout": "验证超时"
+      }
+    }
   },
   "fullscreenTerminal": {
     "showAgentList": "显示智能体列表",
@@ -1536,7 +1561,14 @@
     "installFailed": "安装失败",
     "removeFailed": "无法移除",
     "uninstallFailed": "卸载失败",
-    "catalogUnreachable": "无法访问目录"
+    "catalogUnreachable": "无法访问目录",
+    "allSources": "全部来源",
+    "provenance": {
+      "faes": "FAES",
+      "bundled": "内置",
+      "user": "用户",
+      "project": "项目"
+    }
   },
   "workersTab": {
     "stopping": "停止中",

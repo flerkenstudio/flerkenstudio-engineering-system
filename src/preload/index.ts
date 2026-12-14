@@ -301,6 +301,10 @@ export interface HarnessConfig {
    *  main + renderer HarnessConfig. */
   openLastHiveOnLaunch?: boolean;
   registeredRepos: string[];
+  /** Opt-in Phase 4D.3: staged secret-guard check at PreToolUse git commit. Default false. */
+  faesSecretGuard?: boolean;
+  /** Opt-in Phase 4D.4: explicit user-initiated verify-ledger.py checks. Default false. */
+  faesVerificationLedger?: boolean;
   autoMode: boolean;
   /** May the orchestrator start agents on its own? Default false. Mirrors
    *  src/main/config.ts; written by Settings and the orchestrator's screen. */
@@ -959,6 +963,8 @@ const api = {
    *  is expanded. Read only. */
   folderState: (path: string): Promise<{ exists: boolean; empty: boolean } | null> =>
     ipcRenderer.invoke('folder:state', path),
+  probeHiveFolder: (path: string): Promise<'workspace' | 'file' | null> =>
+    ipcRenderer.invoke('folder:probeHive', path),
 
   // ─── Filesystem (sandboxed to cwd) ───────────────────────────────────────
   listDir: (root: string, rel: string): Promise<
@@ -1197,6 +1203,16 @@ const api = {
   /** Show a skill's folder in the OS file manager. */
   skillsReveal: (path: string): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('skills:reveal', path),
+  /** Explicit user-initiated FAES verification ledger check for an authorized project. */
+  verifyFaesLedger: (repoPath: string): Promise<{
+    ok: boolean;
+    status: string;
+    repoPath?: string;
+    ledgerPath?: string;
+    summary?: string;
+    lines?: string[];
+    error?: string;
+  }> => ipcRenderer.invoke('faes:verifyLedger', repoPath),
   searchMemory: (query: string, wing?: string): Promise<{ ok: boolean; output: string; error?: string }> =>
     ipcRenderer.invoke('hive:searchMemory', query, wing),
   memoryWakeUp: (wing?: string): Promise<{ ok: boolean; output: string; error?: string }> =>
@@ -1525,6 +1541,31 @@ const api = {
     const listener = (_e: IpcRendererEvent, payload: { agentId: string; tool?: string; reason?: string }) => cb(payload);
     ipcRenderer.on('control:approvalRequest', listener);
     return () => ipcRenderer.removeListener('control:approvalRequest', listener);
+  },
+  /** Subscribe to redacted FAES secret-guard commit blocks from main process. */
+  onFaesGuardBlocked: (
+    cb: (e: {
+      agentId: string;
+      project?: string;
+      timestamp: number;
+      category: 'secret-guard';
+      reason: string;
+      operation: 'git-commit';
+    }) => void
+  ): (() => void) => {
+    const listener = (
+      _e: IpcRendererEvent,
+      payload: {
+        agentId: string;
+        project?: string;
+        timestamp: number;
+        category: 'secret-guard';
+        reason: string;
+        operation: 'git-commit';
+      }
+    ) => cb(payload);
+    ipcRenderer.on('faes:guardBlocked', listener);
+    return () => ipcRenderer.removeListener('faes:guardBlocked', listener);
   },
 
   // ─── Task kanban (hive/tasks.json) ───────────────────────────────────────

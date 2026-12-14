@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { CommitGraph } from './git/CommitGraph';
+import { runVerifyLedgerAction, type NormalizedLedgerResult } from './git/verifyLedgerState';
 import { PixelButton } from './PixelButton';
 import { Icon } from './Icon';
 
@@ -53,6 +54,9 @@ export function GitTab({ cwd }: GitTabProps) {
   const [upstream, setUpstream] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | undefined>();
+  const [ledgerEnabled, setLedgerEnabled] = useState(false);
+  const [ledgerRunning, setLedgerRunning] = useState(false);
+  const [ledgerResult, setLedgerResult] = useState<NormalizedLedgerResult | null>(null);
 
   const refresh = async () => {
     setLoading(true);
@@ -86,6 +90,32 @@ export function GitTab({ cwd }: GitTabProps) {
     return () => window.clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cwd]);
+
+  useEffect(() => {
+    let active = true;
+    setLedgerResult(null);
+    window.cth.getConfig?.().then((cfg) => {
+      if (active) setLedgerEnabled(cfg?.faesVerificationLedger === true);
+    }).catch(() => {
+      if (active) setLedgerEnabled(false);
+    });
+    return () => { active = false; };
+  }, [cwd]);
+
+  const handleVerifyLedger = async () => {
+    if (ledgerRunning || !ledgerEnabled) return;
+    setLedgerRunning(true);
+    try {
+      const result = await runVerifyLedgerAction({
+        cwd,
+        isRunning: ledgerRunning,
+        invokeVerify: (repoPath) => window.cth.verifyFaesLedger(repoPath)
+      });
+      if (result) setLedgerResult(result);
+    } finally {
+      setLedgerRunning(false);
+    }
+  };
 
   if (isRepo === false) {
     return (
@@ -128,12 +158,62 @@ export function GitTab({ cwd }: GitTabProps) {
             ↑ {ahead} ↓ {behind} · {upstream}
           </span>
         )}
-        <div style={{ marginLeft: 'auto' }}>
+        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
+          {ledgerEnabled && (
+            <PixelButton
+              variant="secondary"
+              size="sm"
+              onClick={() => void handleVerifyLedger()}
+              disabled={ledgerRunning || !cwd?.trim()}
+              title={!cwd?.trim() ? t('gitTab.ledger.noRepoContext') : t('gitTab.ledger.verifyTitle')}
+            >
+              {ledgerRunning ? t('gitTab.ledger.running') : t('gitTab.ledger.verifyButton')}
+            </PixelButton>
+          )}
           <PixelButton variant="ghost" size="sm" onClick={refresh} disabled={loading}>
             {loading ? '...' : t('gitTab.refresh')}
           </PixelButton>
         </div>
       </div>
+
+      {ledgerEnabled && ledgerResult && (
+        <div
+          data-testid="faes-ledger-result"
+          style={{
+            padding: '6px 10px',
+            fontSize: 12,
+            borderBottom: `1px solid ${
+              ledgerResult.status === 'passed' ? 'var(--cth-mint)'
+              : ledgerResult.status === 'missing-ledger' || ledgerResult.status === 'python-unavailable' || ledgerResult.status === 'disabled'
+                ? 'var(--cth-lemon)'
+                : 'var(--cth-coral)'
+            }`,
+            background:
+              ledgerResult.status === 'passed' ? 'var(--cth-mint-light)'
+              : ledgerResult.status === 'missing-ledger' || ledgerResult.status === 'python-unavailable' || ledgerResult.status === 'disabled'
+                ? 'var(--cth-lemon-light)'
+                : 'var(--cth-coral-light)',
+            color: 'var(--cth-ink-900)'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
+            <span>{t(`gitTab.ledger.status.${ledgerResult.status}`)}</span>
+            {ledgerResult.summary && <span style={{ fontWeight: 400 }}>{ledgerResult.summary}</span>}
+          </div>
+          {(ledgerResult.messageKey || ledgerResult.detail) && (
+            <div style={{ marginTop: 2, fontSize: 11, color: 'var(--cth-ink-700)' }}>
+              {ledgerResult.messageKey ? t(ledgerResult.messageKey) : ledgerResult.detail}
+            </div>
+          )}
+          {ledgerResult.lines.length > 0 && (
+            <div style={{ marginTop: 4, fontFamily: 'var(--cth-font-mono)', fontSize: 10.5, color: 'var(--cth-ink-700)' }}>
+              {ledgerResult.lines.map((line, i) => (
+                <div key={i}>{line}</div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {error && (
         <div style={{

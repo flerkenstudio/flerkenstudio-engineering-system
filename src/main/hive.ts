@@ -616,6 +616,35 @@ export function isoTimeOrNull(v: unknown): string | null {
   return Number.isFinite(t) ? new Date(t).toISOString() : null;
 }
 
+export function copyBundledSkillTrees(srcDirs: string | readonly string[], destDir: string): void {
+  const dirs = typeof srcDirs === 'string' ? [srcDirs] : srcDirs;
+  const copyTree = (from: string, to: string): void => {
+    const entries = readdirSync(from, { withFileTypes: true });
+    if (!entries.length) return;
+    mkdirSync(to, { recursive: true });
+    for (const ent of entries) {
+      const s = join(from, ent.name);
+      const d = join(to, ent.name);
+      if (ent.isDirectory()) copyTree(s, d);
+      else if (ent.isFile()) copyFileSync(s, d);
+    }
+  };
+  for (const srcDir of dirs) {
+    if (!srcDir) continue;
+    try {
+      if (!existsSync(srcDir)) continue;
+      for (const ent of readdirSync(srcDir, { withFileTypes: true })) {
+        if (!ent.isDirectory()) continue;
+        const skillSrc = join(srcDir, ent.name);
+        if (!existsSync(join(skillSrc, 'SKILL.md'))) continue;
+        copyTree(skillSrc, join(destDir, ent.name));
+      }
+    } catch (e) {
+      console.error('[hive] copyBundledSkills failed:', e);
+    }
+  }
+}
+
 export class HiveManager {
   /** Lazily resolves harnessHome so the hive follows config changes. */
   private getHome: () => string | null;
@@ -1571,10 +1600,10 @@ export class HiveManager {
        *  through shared/agentSkills.ts skillOffNames). Claude Code only: written
        *  into this agent's own settings file as deny rules and overrides. */
       skillsOff?: string[];
-      /** App-resources `skills/` source dir (W3). The bundled read-only skills are
-       *  copied into the agent's `.claude/skills/` per spawn; undefined or missing
-       *  is a no-op (tolerated until Kevin populates the resource dir). */
-      skillsDir?: string;
+      /** App-resources `skills/` source dir(s) (W3 + FAES v4). Bundled read-only
+       *  skills are copied into the agent's `.claude/skills/` per spawn; undefined
+       *  or missing is a no-op. */
+      skillsDir?: string | readonly string[];
       /** Extra directories the agent's sandbox may write (e.g. the shared
        *  MemPalace dir, which `mempalace` mutates). Absolute paths; ignored
        *  for providers without a sandbox. */
@@ -2451,22 +2480,8 @@ export class HiveManager {
    * (Kevin populates the resource dir in lp-manifest), and any IO error is swallowed
    * so skill provisioning can never block a spawn.
    */
-  private copyBundledSkills(srcDir: string, destDir: string): void {
-    try {
-      if (!existsSync(srcDir)) return;
-      const copyTree = (from: string, to: string): void => {
-        const entries = readdirSync(from, { withFileTypes: true });
-        if (!entries.length) return;
-        mkdirSync(to, { recursive: true });
-        for (const ent of entries) {
-          const s = join(from, ent.name);
-          const d = join(to, ent.name);
-          if (ent.isDirectory()) copyTree(s, d);
-          else if (ent.isFile()) copyFileSync(s, d);
-        }
-      };
-      copyTree(srcDir, destDir);
-    } catch (e) { console.error('[hive] copyBundledSkills failed:', e); }
+  private copyBundledSkills(srcDirs: string | readonly string[], destDir: string): void {
+    copyBundledSkillTrees(srcDirs, destDir);
   }
 
   /**

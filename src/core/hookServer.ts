@@ -33,6 +33,7 @@ import { validateHookEvent } from '../shared/hookEvents';
 import type { HookSink } from '../main/hookSink';
 
 import { liveModelOf } from '../shared/liveModel';
+import type { FaesGuardBlockedEvent } from '../shared/faesGuard';
 import type { HookFacts } from '../shared/switchClear';
 import { renderResponseStyle } from '../shared/responseStyle';
 import type { HookHttpEndpoint } from '../main/hookTransport';
@@ -224,6 +225,22 @@ export class HookServer {
   setFactsObserver(cb: ((facts: HookFacts) => void) | undefined): void {
     this.onFacts = cb;
   }
+  private preToolUseGuard?: (
+    agentId: string | undefined,
+    toolName: string | undefined,
+    toolInput: unknown
+  ) => Promise<{ deny: true; reason: string; guardEvent?: FaesGuardBlockedEvent } | { deny: false }>;
+  setPreToolUseGuard(
+    cb:
+      | ((
+          agentId: string | undefined,
+          toolName: string | undefined,
+          toolInput: unknown
+        ) => Promise<{ deny: true; reason: string; guardEvent?: FaesGuardBlockedEvent } | { deny: false }>)
+      | undefined
+  ): void {
+    this.preToolUseGuard = cb;
+  }
   /** Usage limits (DATA.md, limits-bar): a Claude agent's status line `rate_limits`, as sent, for
    *  main/usageLimits.ts to parse and keep. Fire and forget; it never changes the hook reply. */
   private onRateLimits?: (agentId: string | undefined, rateLimits: unknown) => void;
@@ -383,7 +400,7 @@ export class HookServer {
       });
       conn.destroy();
     };
-    conn.on('data', (chunk) => {
+    conn.on('data', async (chunk) => {
       pending = Buffer.concat([pending, chunk]);
       const nl = pending.indexOf(0x0a);
       if (nl === -1) {
@@ -403,7 +420,7 @@ export class HookServer {
       if (!payload || typeof payload !== 'object') payload = {};
       if (typeof payload.ping === 'string') { conn.end(JSON.stringify({ pong: payload.ping, instance: this.instanceId })); return; }
       let res: unknown = {};
-      try { res = this.handle(payload); } catch { res = {}; }
+      try { res = await this.handle(payload); } catch { res = {}; }
       const steered = this.steersOut.get(payload);
       if (steered && conn.destroyed) { this.control?.returnSteer(steered.agentId, steered.text); return; }
       conn.end(JSON.stringify(res ?? {}), () => { if (steered) this.steerLanded(steered); });
@@ -544,7 +561,7 @@ export class HookServer {
       }
       chunks.push(chunk);
     });
-    req.on('end', () => {
+    req.on('end', async () => {
       if (rejected) return;
       let payload: HookPayload = {};
       try { payload = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { /* ignore */ }
@@ -555,7 +572,7 @@ export class HookServer {
       // own sub agent id, today), and the URL id only fills a missing one.
       if (!payload.agent_id) payload.agent_id = urlId || null;
       let out: unknown = {};
-      try { out = this.handle(payload); } catch { out = {}; }
+      try { out = await this.handle(payload); } catch { out = {}; }
       // The CLI gave up on this hook and hung up: the steer goes back for the next one, not into a closed socket.
       const steered = this.steersOut.get(payload);
       if (steered && (res.destroyed || req.socket.destroyed)) { this.control?.returnSteer(steered.agentId, steered.text); return; }
@@ -575,7 +592,7 @@ export class HookServer {
     return this.contextById.get(agentId);
   }
 
-  private handle(p: HookPayload): unknown {
+  private async handle(p: HookPayload): Promise<unknown> {
     const agentId = p.agent_id ?? undefined;
     const event = p.hook_event_name ?? 'Unknown';
     // Autosend proof first, before any other work here can delay it.
@@ -745,6 +762,43 @@ export class HookServer {
             hookEventName: 'PreToolUse',
             permissionDecision: 'deny',
             permissionDecisionReason: d.reason ?? 'Denied by operator.'
+          }
+        };
+      }
+    }
+
+    if (event === 'PreToolUse' && this.preToolUseGuard) {
+      try {
+        const guard = await this.preToolUseGuard(agentId, p.tool_name, p.tool_input);
+        if (guard.deny) {
+          if (guard.guardEvent) {
+            try {
+              this.getWebContents()?.send('faes:guardBlocked', guard.guardEvent);
+            } catch { /* window gone */ }
+          }
+          if (agentId) {
+            this.emitControl(agentId, p.tool_name, guard.reason);
+            this.emit(agentId, event, p);
+          }
+          return {
+            hookSpecificOutput: {
+              hookEventName: 'PreToolUse',
+              permissionDecision: 'deny',
+              permissionDecisionReason: guard.reason
+            }
+          };
+        }
+      } catch {
+        const reason = 'secret-guard blocked: internal verification error';
+        if (agentId) {
+          this.emitControl(agentId, p.tool_name, reason);
+          this.emit(agentId, event, p);
+        }
+        return {
+          hookSpecificOutput: {
+            hookEventName: 'PreToolUse',
+            permissionDecision: 'deny',
+            permissionDecisionReason: reason
           }
         };
       }

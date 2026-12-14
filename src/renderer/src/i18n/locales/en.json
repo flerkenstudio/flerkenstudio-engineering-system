@@ -203,6 +203,13 @@
       "allow": "allow"
     },
     "title": "SETTINGS",
+    "faes": {
+      "title": "FAES Security & Verification",
+      "secretGuard": "FAES Secret Guard (opt-in)",
+      "secretGuardDesc": "Checks staged changes with the canonical FAES helper before recognized direct git commit commands and blocks on findings or execution errors. Disabled by default; does not cover git aliases, custom wrapper scripts, non-Bash tools, or git push.",
+      "verificationLedger": "FAES Verification Ledger (opt-in)",
+      "verificationLedgerDesc": "Enables explicit verification of an authorized project's verification-ledger.tsv schema and source-file fingerprints using system Python 3. Disabled by default; does not run automatically on every agent action."
+    },
     "changeHomeTitle": "CHANGE HOME FOLDER",
     "resetTitle": "RESET EVERYTHING?",
     "close": "Close",
@@ -1457,7 +1464,25 @@
     "deleted": "deleted",
     "renamed": "renamed",
     "unmerged": "unmerged",
-    "copyPath": "Copy path"
+    "copyPath": "Copy path",
+    "ledger": {
+      "verifyButton": "verify ledger",
+      "verifyTitle": "Verify verification-ledger.tsv schema and source fingerprints",
+      "running": "verifying…",
+      "noRepoContext": "No authorized repository context available.",
+      "ipcFailed": "Verification request failed in main process.",
+      "unexpectedResponse": "Received an unexpected verification response.",
+      "status": {
+        "passed": "Ledger verified",
+        "failed": "Ledger check failed",
+        "error": "Ledger verification error",
+        "missing-ledger": "No verification ledger found",
+        "python-unavailable": "Python 3 unavailable",
+        "unauthorized": "Unauthorized repository path",
+        "disabled": "Verification ledger disabled",
+        "timeout": "Verification timed out"
+      }
+    }
   },
   "fullscreenTerminal": {
     "showAgentList": "Show the agent list",
@@ -1536,7 +1561,14 @@
     "installFailed": "install failed",
     "removeFailed": "could not remove it",
     "uninstallFailed": "uninstall failed",
-    "catalogUnreachable": "could not reach the catalog"
+    "catalogUnreachable": "could not reach the catalog",
+    "allSources": "all sources",
+    "provenance": {
+      "faes": "FAES",
+      "bundled": "bundled",
+      "user": "user",
+      "project": "project"
+    }
   },
   "workersTab": {
     "stopping": "stopping",

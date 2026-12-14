@@ -20,6 +20,7 @@ import { isCompactionCommand } from '@shared/providerAutomation';
 import { preferredAgentRole } from '@shared/agentRole';
 import { isInboxNudge } from '@shared/hiveNudge';
 import type { SendStatus, SentEntry } from '@shared/inboxThread';
+import { appendBoundedGuardEvent, type FaesGuardBlockedEvent } from '@shared/faesGuard';
 import { refocusAfterRemoval, focusOnLoad, restoreFocus } from './focusMode';
 import { chooseRosterSource } from './rosterSource';
 import { ownerOfPath } from '@/ide/ownerOfPath';
@@ -73,6 +74,8 @@ export interface Agent {
   recentTextTs?: number;
   /** populated when status === 'blocked' */
   blockReason?: BlockReason;
+  /** bounded, non-persisted FAES secret-guard block events for this live session */
+  faesGuardEvents?: FaesGuardBlockedEvent[];
   /** present iff this agent has a real PTY in the main process */
   ptyId?: string;
   /** Incremented by Restart & Continue to remount this agent's xterm without
@@ -303,6 +306,7 @@ interface State {
   setGodStatus: (status: GodStatus) => void;
   select: (id: string) => void;
   updateAgent: (id: string, patch: Partial<Agent>) => void;
+  recordFaesGuardBlocked: (event: FaesGuardBlockedEvent) => void;
   /** Copy durable hive roles onto roster descriptions (and the reverse is a
    *  no-op when the roster already has a real job string). */
   syncDescriptionsFromRoles: (roles: Record<string, string>) => void;
@@ -479,7 +483,7 @@ const LS_FOCUS_MODE = 'cth.prefersFocusMode';
 // Fields that are large or transient — not worth persisting across reloads.
 // contextTokens/contextLimit describe a LIVE session; persisting them showed a
 // dead session's context gauge after a restart until the poll caught up.
-type PersistedAgent = Omit<Agent, 'recentAssistantText' | 'recentTextTs' | 'blockReason' | 'contextTokens' | 'contextLimit' | 'seedPrompt' | 'exit'>;
+type PersistedAgent = Omit<Agent, 'recentAssistantText' | 'recentTextTs' | 'blockReason' | 'faesGuardEvents' | 'contextTokens' | 'contextLimit' | 'seedPrompt' | 'exit'>;
 
 // ─── The roster mirror ──────────────────────────────────────────────────────
 //
@@ -566,8 +570,8 @@ try {
 } catch { /* not a browser context (unit tests) */ }
 
 function slimAgents(agents: Agent[]): PersistedAgent[] {
-  return agents.map(({ recentAssistantText, recentTextTs, blockReason, contextTokens, contextLimit, seedPrompt, exit, ...rest }) => {
-    void recentAssistantText; void recentTextTs; void blockReason; void contextTokens; void contextLimit; void seedPrompt; void exit;
+  return agents.map(({ recentAssistantText, recentTextTs, blockReason, faesGuardEvents, contextTokens, contextLimit, seedPrompt, exit, ...rest }) => {
+    void recentAssistantText; void recentTextTs; void blockReason; void faesGuardEvents; void contextTokens; void contextLimit; void seedPrompt; void exit;
     return rest;
   });
 }
@@ -589,7 +593,7 @@ function persistAgents(agents: Agent[], selectedId: string | null): void {
  *  then persists by default instead of being silently dropped. */
 const VOLATILE_AGENT_FIELDS = new Set<keyof Agent>([
   'status', 'action', 'progress', 'currentStation', 'carrying',
-  'recentAssistantText', 'recentTextTs', 'blockReason',
+  'recentAssistantText', 'recentTextTs', 'blockReason', 'faesGuardEvents',
   'contextTokens', 'contextLimit', 'lastPrompt', 'exit'
 ]);
 
@@ -670,8 +674,8 @@ function persistRestorable(restorable: Agent[]): void {
   // Keeps contextTokens/contextLimit, unlike the other two: a restorable entry
   // is a spawn recipe for a session that has not been re-entered yet, so its
   // last known context size is still meaningful.
-  const slim: PersistedAgent[] = restorable.map(({ recentAssistantText, recentTextTs, blockReason, seedPrompt, exit, ...rest }) => {
-    void recentAssistantText; void recentTextTs; void blockReason; void seedPrompt; void exit;
+  const slim: PersistedAgent[] = restorable.map(({ recentAssistantText, recentTextTs, blockReason, faesGuardEvents, seedPrompt, exit, ...rest }) => {
+    void recentAssistantText; void recentTextTs; void blockReason; void faesGuardEvents; void seedPrompt; void exit;
     return rest;
   });
   try {
@@ -914,6 +918,25 @@ export const useStore = create<State>((set, get) => ({
       // and restore relaunched the old command.
       if (touchesDurableAgentField(patch)) persistAgents(agents, s.selectedId);
       return { agents };
+    }),
+  recordFaesGuardBlocked: (event) =>
+    set((s) => {
+      if (!event?.agentId || event.category !== 'secret-guard') return s;
+      let changed = false;
+      const agents = s.agents.map((a) => {
+        if (a.id !== event.agentId) return a;
+        const nextEvents = appendBoundedGuardEvent(a.faesGuardEvents, event);
+        if (nextEvents.length === (a.faesGuardEvents?.length ?? 0)) {
+          const prevLast = a.faesGuardEvents?.[a.faesGuardEvents.length - 1];
+          const nextLast = nextEvents[nextEvents.length - 1];
+          if (prevLast && nextLast && prevLast.timestamp === nextLast.timestamp && prevLast.reason === nextLast.reason) {
+            return a;
+          }
+        }
+        changed = true;
+        return { ...a, faesGuardEvents: nextEvents };
+      });
+      return changed ? { agents } : s;
     }),
   syncDescriptionsFromRoles: (roles) =>
     set((s) => {

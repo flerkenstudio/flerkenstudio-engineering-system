@@ -79,8 +79,16 @@ export function worktreeDeleteVerdict(
 /** Is `child` the folder `parent` or somewhere inside it? Both already resolved. */
 export function isSameOrInside(parent: string, child: string, sep: string): boolean {
   if (!parent || !child) return false;
-  const p = parent.endsWith(sep) ? parent.slice(0, -sep.length) : parent;
-  return child === p || child.startsWith(p + sep);
+  const norm = (s: string): string => {
+    const unified = sep === '\\' ? s.replace(/\//g, '\\').toLowerCase() : s;
+    if (sep === '\\' && /^[a-z]:\\$/.test(unified)) return unified;
+    return unified.length > 1 && unified.endsWith(sep) ? unified.slice(0, -sep.length) : unified;
+  };
+  const p = norm(parent);
+  const c = norm(child);
+  if (c === p) return true;
+  const prefix = p.endsWith(sep) ? p : `${p}${sep}`;
+  return c.startsWith(prefix);
 }
 
 /** Size for the list: "812 B", "1.4 GB", "240 MB". */

@@ -816,7 +816,7 @@ export function useHive(config: HarnessConfig | null): void {
       if (!agentId) return;
       // A print mode run (Copilot -p) that exited 0 finished its task (batch 2).
       const exit = agentExitOf(exitCode, signal, Date.now(), printMode === true);
-      useStore.getState().updateAgent(agentId, { exit, status: 'idle', action: exit.verdict, carrying: undefined });
+      useStore.getState().updateAgent(agentId, { exit, status: 'idle', action: exit.verdict, carrying: undefined, faesGuardEvents: undefined });
       openQuestions.forget(agentId);
     });
   }, []);
@@ -827,8 +827,15 @@ export function useHive(config: HarnessConfig | null): void {
   useEffect(() => {
     return window.cth.onHiveAgentStartedFresh?.(({ agentId }) => {
       if (!agentId) return;
-      useStore.getState().updateAgent(agentId, { exit: undefined, status: 'idle', action: 'started fresh, last session not found', carrying: undefined });
+      useStore.getState().updateAgent(agentId, { exit: undefined, status: 'idle', action: 'started fresh, last session not found', carrying: undefined, faesGuardEvents: undefined });
       openQuestions.forget(agentId);
+    });
+  }, []);
+
+  useEffect(() => {
+    return window.cth.onFaesGuardBlocked?.((event) => {
+      if (!event?.agentId) return;
+      useStore.getState().recordFaesGuardBlocked(event);
     });
   }, []);
 

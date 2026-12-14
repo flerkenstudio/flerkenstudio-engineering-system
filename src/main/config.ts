@@ -203,6 +203,12 @@ export interface HarnessConfig {
   openLastHiveOnLaunch?: boolean;
   /** Folders the user registered during onboarding (used as quick-picks). */
   registeredRepos: string[];
+  /** Opt-in Phase 4D.3.2: run canonical FAES `faes-secret-guard.mjs --staged --json`
+   *  at PreToolUse before eligible `git commit` commands. Default false. */
+  faesSecretGuard?: boolean;
+  /** Opt-in Phase 4D.4: allow explicit user-initiated `verify-ledger.py` checks
+   *  via `faes:verifyLedger`. Default false. */
+  faesVerificationLedger?: boolean;
   /** When true, new agents are spawned with --permission-mode bypassPermissions. */
   autoMode: boolean;
   /** May the orchestrator ("Michael") spin up agents on its own?

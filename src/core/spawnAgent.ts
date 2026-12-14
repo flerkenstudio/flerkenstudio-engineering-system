@@ -123,7 +123,7 @@ export interface SpawnDeps<O extends PtyOwner> {
   providerKeyRef: (backend: string) => string;
   syncKeepAwake: () => void;
   breakerToast: (title: string, body: string) => void;
-  skillsResourceDir: () => string;
+  skillsResourceDir: () => string | readonly string[];
   findCodexHomeForSession: (sessionId: string, siblingsRoot: string) => string | null;
   spawnFailReason: (error?: string) => SpawnFailReason;
   claudeHookTransport: (command: string, cwd: string) => Promise<HookTransport>;

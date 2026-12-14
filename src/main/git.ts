@@ -256,9 +256,11 @@ export interface GitDiff {
  * stays in the main process — the renderer only ever receives the two text sides.
  */
 export async function getDiff(
-  cwd: string, relPath: string
+  cwd: string,
+  relPath: string,
+  opts?: { allowUncRoot?: boolean }
 ): Promise<GitDiff | { ok: false; error: string }> {
-  const abs = await safeResolve(cwd, relPath);
+  const abs = await safeResolve(cwd, relPath, opts);
   if (!abs) return { ok: false, error: 'path escapes repository root' };
 
   // HEAD side: `git show HEAD:<path>` — errors (untracked / new file) → no head version.
@@ -807,11 +809,16 @@ const MAX_SHOW_BYTES = 2 * 1024 * 1024; // match getDiff's cap
 
 /** One side of a rev-pinned diff: the file's content at `rev` ('' + exists:false
  *  when the path doesn't exist there — e.g. an added file's parent side). */
-export async function getFileAtRev(cwd: string, rev: string, relPath: string): Promise<
+export async function getFileAtRev(
+  cwd: string,
+  rev: string,
+  relPath: string,
+  opts?: { allowUncRoot?: boolean }
+): Promise<
   { ok: true; exists: boolean; isBinary: boolean; content: string } | { ok: false; error: string }
 > {
   if (!isSafeRev(rev)) return { ok: false, error: 'invalid revision' };
-  if (!(await safeResolve(cwd, relPath))) return { ok: false, error: 'path escapes repository root' };
+  if (!(await safeResolve(cwd, relPath, opts))) return { ok: false, error: 'path escapes repository root' };
   // "." and ".." are taken out once, here. Git reads `rev:path` letter for
   // letter: `sub/../s` named nothing, so a file that is there read as "not
   // there", and git's listing answered its own error for such a name.

@@ -15,6 +15,7 @@
 import { execFile } from 'node:child_process';
 import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, join, resolve, sep } from 'node:path';
+import { isSameOrInsideCanonical, normalizeForCompare } from '../core/canonicalPath';
 import { listWorktrees, removeWorktree, worktreeWorkSummary } from './git';
 import { linkWorktreeDeps, unlinkWorktreeDeps } from './worktreeDeps';
 import {
@@ -41,7 +42,7 @@ async function real(p: string): Promise<string> {
 
 async function isLive(wtPath: string, liveCwds: readonly string[]): Promise<boolean> {
   const wt = await real(wtPath);
-  for (const c of liveCwds) if (isSameOrInside(wt, await real(c), sep)) return true;
+  for (const c of liveCwds) if (isSameOrInsideCanonical(wt, await real(c))) return true;
   return false;
 }
 
@@ -50,8 +51,8 @@ async function isLive(wtPath: string, liveCwds: readonly string[]): Promise<bool
 async function isRegistered(projectRoot: string, wtPath: string): Promise<boolean> {
   const list = await listWorktrees(projectRoot);
   if (!Array.isArray(list)) return false;
-  const wt = await real(wtPath);
-  for (const w of list) if (await real(w.path) === wt) return true;
+  const wt = normalizeForCompare(await real(wtPath));
+  for (const w of list) if (normalizeForCompare(await real(w.path)) === wt) return true;
   return false;
 }
 
@@ -132,8 +133,8 @@ export async function listOwnedWorktrees(ctx: WorktreeAdminContext): Promise<Wor
 /** Is `wtPath` a folder DIRECTLY under one of the roots? Resolved on both sides,
  *  so a symlink or a `..` cannot point the delete somewhere else. */
 async function underRoot(wtPath: string, roots: readonly string[]): Promise<boolean> {
-  const wt = await real(wtPath);
-  for (const root of roots) if (await real(root) === dirname(wt)) return true;
+  const wtParent = normalizeForCompare(dirname(await real(wtPath)));
+  for (const root of roots) if (normalizeForCompare(await real(root)) === wtParent) return true;
   return false;
 }
 

@@ -18,10 +18,7 @@ export function useFolderCheck(path: string): FolderFinding {
     // A typed path is checked once the typing pauses, not on every key.
     const timer = setTimeout(() => {
       void (async () => {
-        const self = await window.cth.statAbs(home).catch(() => null);
-        let finding: FolderFinding = null;
-        if (self?.exists && self.isFile) finding = 'file';
-        else if (self?.exists && (await window.cth.statAbs(`${home}/hive/agents`).catch(() => null))?.exists === true) finding = 'workspace';
+        const finding = await window.cth.probeHiveFolder(home).catch(() => null);
         if (live) setFound({ path, finding });
       })();
     }, 200);

@@ -1,8 +1,16 @@
-import { lstat, mkdir, open, readFile, readdir, realpath, rename, stat } from 'node:fs/promises';
+import { lstat, mkdir, open, readFile, readdir, rename, stat } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
-import { constants } from 'node:fs';
-import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
+import { constants, type Stats } from 'node:fs';
+import { dirname, isAbsolute, join, normalize, relative, resolve } from 'node:path';
 import { homedir } from 'node:os';
+import {
+  canonicalizeExisting,
+  canonicalizePending,
+  isDeviceNamespacePath,
+  isSameOrInsideCanonical,
+  isUncPath,
+  normalizeForCompare
+} from '../core/canonicalPath';
 import { imageMimeForPath } from '../shared/imageTypes';
 
 /**
@@ -13,59 +21,25 @@ import { imageMimeForPath } from '../shared/imageTypes';
  * `writeFile` / `readdir` that runs afterwards is resolved by the kernel, which
  * follows them. `safeResolve` is the guard every consumer must use.
  */
-function lexicalJoin(root: string, rel: string): { absRoot: string; absPath: string } | null {
+function lexicalJoin(
+  root: string,
+  rel: string,
+  allowUncRoot = false
+): { absRoot: string; absPath: string } | null {
+  if (typeof root !== 'string' || typeof rel !== 'string') return null;
+  if (root.includes('\0') || rel.includes('\0')) return null;
+  if (isDeviceNamespacePath(root) || isDeviceNamespacePath(rel)) return null;
+  if (!allowUncRoot && isUncPath(root)) return null;
+  if (isUncPath(rel) && !allowUncRoot) return null;
   const absRoot = resolve(root);
   const absPath = isAbsolute(rel) ? normalize(rel) : resolve(absRoot, rel);
-  const rel2 = relative(absRoot, absPath);
-  if (rel2.startsWith('..') || isAbsolute(rel2)) return null;
+  if (!isSameOrInsideCanonical(absRoot, absPath)) return null;
   return { absRoot, absPath };
 }
 
-/**
- * Canonicalize `absPath` and re-check containment against the canonical root.
- *
- * `realpath` throws ENOENT for a path that does not exist yet — which is normal
- * for a write that creates a file — so the deepest EXISTING ancestor is
- * canonicalized and the not-yet-existing tail is re-attached to it. That keeps
- * "create a new file in a real workspace directory" working while still pinning
- * every existing component to where it actually lives on disk.
- */
-async function canonicalize(realRoot: string, absPath: string): Promise<string | null> {
-  let probe = absPath;
-  const tail: string[] = [];
-  for (;;) {
-    try {
-      const real = await realpath(probe);
-      const full = tail.length ? resolve(real, ...tail) : real;
-      const r = relative(realRoot, full);
-      if (r.startsWith('..') || isAbsolute(r)) return null;
-      return full;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') return null;
-      const parent = dirname(probe);
-      if (parent === probe) return null;      // walked past the filesystem root
-      tail.unshift(basename(probe));
-      probe = parent;
-    }
-  }
-}
-
-/**
- * True if any component of `absPath` below `realRoot` is a symlink.
- *
- * Runs on the CANONICALIZED path, so every link that `realpath` could resolve is
- * already gone by the time it walks — which is exactly why an in-workspace link
- * to an existing in-workspace target is followed rather than refused.
- *
- * What is left for it to catch is the DANGLING link, and that is load-bearing: a
- * link whose target does not exist yet makes `realpath` throw ENOENT, so
- * canonicalization treats it as a to-be-created name and lets it through. A write
- * then follows the link and creates the file at its EXTERNAL target. An `lstat`
- * walk sees the link itself and refuses it regardless of where it points.
- */
 async function hasSymlinkComponent(realRoot: string, absPath: string): Promise<boolean> {
   let cur = realRoot;
-  for (const part of relative(realRoot, absPath).split(sep).filter(Boolean)) {
+  for (const part of relative(realRoot, absPath).split(/[/\\]+/).filter(Boolean)) {
     cur = resolve(cur, part);
     try {
       if ((await lstat(cur)).isSymbolicLink()) return true;
@@ -79,35 +53,19 @@ async function hasSymlinkComponent(realRoot: string, absPath: string): Promise<b
   return false;
 }
 
-/**
- * Confines `rel` inside `root` and returns the CANONICAL absolute path, or null
- * on violation.
- *
- * Exported so other main-process modules (e.g. git.ts) validate caller-supplied
- * relative paths against a workspace root with the SAME guard — there is exactly
- * one path-escape policy in the app and it lives here.
- *
- * Async because containment cannot be decided without touching the filesystem.
- *
- * The boundary is the WORKSPACE, not "no symlinks at all". A link whose target
- * exists and is itself inside the workspace is followed, and what comes back is
- * the canonical path of that target — it reaches nothing the caller could not
- * already reach by its real name, and refusing it would make an ordinary
- * `node_modules` or monorepo checkout unbrowsable. What is refused is a link that
- * leaves the workspace, and a DANGLING link, whose target does not exist yet and
- * so cannot be proven to land inside it.
- */
-export async function safeResolve(root: string, rel: string): Promise<string | null> {
-  const lex = lexicalJoin(root, rel);
+export async function safeResolve(
+  root: string,
+  rel: string,
+  opts?: { allowUncRoot?: boolean }
+): Promise<string | null> {
+  const allowUnc = opts?.allowUncRoot === true;
+  const lex = lexicalJoin(root, rel, allowUnc);
   if (!lex) return null;
-  let realRoot: string;
-  try {
-    realRoot = await realpath(lex.absRoot);
-  } catch {
-    return null;
-  }
-  const abs = await canonicalize(realRoot, lex.absPath);
+  const realRoot = await canonicalizeExisting(lex.absRoot, { allowUnc });
+  if (!realRoot) return null;
+  const abs = await canonicalizePending(lex.absPath, { allowUnc });
   if (!abs) return null;
+  if (!isSameOrInsideCanonical(realRoot, abs)) return null;
   if (await hasSymlinkComponent(realRoot, abs)) return null;
   return abs;
 }
@@ -123,8 +81,51 @@ export async function safeResolve(root: string, rel: string): Promise<string | n
  * own right and not merely a pre-filter.
  */
 const READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW | 0) | (constants.O_NONBLOCK | 0);
+// Never include O_TRUNC at open time: on Windows O_NOFOLLOW is 0, so truncating
+// on open would destroy a swapped symlink/junction target before verification.
 const WRITE_FLAGS =
-  constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | (constants.O_NOFOLLOW | 0);
+  constants.O_WRONLY | constants.O_CREAT | (constants.O_NOFOLLOW | 0);
+
+/**
+ * Verify an already-opened FileHandle against its expected canonical path `abs`.
+ *
+ * Note: On Windows `O_NOFOLLOW` is 0, so this post-open check narrows the
+ * TOCTOU window and catches non-regular files, symlinks/junctions, and
+ * dev/ino mismatches, but cannot eliminate all kernel-level races.
+ */
+export async function verifyOpenedHandle(
+  abs: string,
+  fh: Pick<FileHandle, 'stat'>,
+  opts?: { allowUncRoot?: boolean }
+): Promise<Stats> {
+  const fdStat = await fh.stat();
+  if (!fdStat.isFile()) {
+    throw new Error('not a regular file');
+  }
+  const pathStat = await lstat(abs);
+  if (pathStat.isSymbolicLink() || !pathStat.isFile()) {
+    throw new Error('path is not a regular file (symlink or reparse point)');
+  }
+  if (
+    Number.isFinite(fdStat.dev) &&
+    Number.isFinite(pathStat.dev) &&
+    fdStat.dev !== pathStat.dev
+  ) {
+    throw new Error('opened file handle device mismatch');
+  }
+  if (
+    fdStat.ino > 0 &&
+    pathStat.ino > 0 &&
+    fdStat.ino !== pathStat.ino
+  ) {
+    throw new Error('opened file handle inode mismatch');
+  }
+  const realAfter = await canonicalizeExisting(abs, { allowUnc: opts?.allowUncRoot === true });
+  if (!realAfter || normalizeForCompare(realAfter) !== normalizeForCompare(abs)) {
+    throw new Error('opened file path canonical identity changed');
+  }
+  return fdStat;
+}
 
 /**
  * Open a path that `safeResolve` has ALREADY cleared, for reading.
@@ -150,17 +151,33 @@ export interface DirEntry {
   mtime: number;
 }
 
-export async function listDir(root: string, rel: string): Promise<{
+export async function listDir(
+  root: string,
+  rel: string,
+  opts?: { allowUncRoot?: boolean }
+): Promise<{
   ok: true; entries: DirEntry[]; path: string;
 } | { ok: false; error: string }> {
-  const abs = await safeResolve(root, rel);
+  const abs = await safeResolve(root, rel, opts);
   if (!abs) return { ok: false, error: 'path escapes root' };
+  const realRoot = await canonicalizeExisting(root, { allowUnc: opts?.allowUncRoot === true });
+  if (!realRoot) return { ok: false, error: 'path escapes root' };
   try {
     const names = await readdir(abs);
     const entries = await Promise.all(names.map(async (name): Promise<DirEntry> => {
+      const entryPath = join(abs, name);
       try {
-        const s = await stat(join(abs, name));
-        return { name, isDir: s.isDirectory(), size: s.size, mtime: s.mtimeMs };
+        const ls = await lstat(entryPath);
+        if (ls.isSymbolicLink()) {
+          // Never follow links/junctions that escape the workspace root or dangle.
+          const target = await canonicalizeExisting(entryPath, { allowUnc: opts?.allowUncRoot === true });
+          if (!target || !isSameOrInsideCanonical(realRoot, target)) {
+            return { name, isDir: false, size: 0, mtime: 0 };
+          }
+          const ts = await stat(target);
+          return { name, isDir: ts.isDirectory(), size: ts.size, mtime: ts.mtimeMs };
+        }
+        return { name, isDir: ls.isDirectory(), size: ls.size, mtime: ls.mtimeMs };
       } catch {
         return { name, isDir: false, size: 0, mtime: 0 };
       }
@@ -177,16 +194,19 @@ export async function listDir(root: string, rel: string): Promise<{
 
 const MAX_READ_BYTES = 2 * 1024 * 1024; // 2 MB
 
-export async function readFileText(root: string, rel: string): Promise<{
+export async function readFileText(
+  root: string,
+  rel: string,
+  opts?: { allowUncRoot?: boolean }
+): Promise<{
   ok: true; content: string; path: string; size: number;
 } | { ok: false; error: string }> {
-  const abs = await safeResolve(root, rel);
+  const abs = await safeResolve(root, rel, opts);
   if (!abs) return { ok: false, error: 'path escapes root' };
   let fh;
   try {
     fh = await openForRead(abs);
-    const s = await fh.stat();
-    if (!s.isFile()) return { ok: false, error: 'not a regular file' };
+    const s = await verifyOpenedHandle(abs, fh, opts);
     if (s.size > MAX_READ_BYTES) {
       return { ok: false, error: `file too large (${(s.size / 1024 / 1024).toFixed(1)} MB)` };
     }
@@ -228,19 +248,23 @@ const MAX_BINARY_READ_BYTES = 10 * 1024 * 1024; // 10 MB
  * re-checked against the bytes actually read so a file that grows between the
  * two calls can't slip past the cap.
  */
-export async function readFileBinary(root: string, rel: string, maxBytes = MAX_BINARY_READ_BYTES): Promise<{
+export async function readFileBinary(
+  root: string,
+  rel: string,
+  maxBytes = MAX_BINARY_READ_BYTES,
+  opts?: { allowUncRoot?: boolean }
+): Promise<{
   ok: true; bytes: Uint8Array<ArrayBuffer>; mime: string; path: string; size: number;
 } | { ok: false; error: string }> {
-  const abs = await safeResolve(root, rel);
+  const abs = await safeResolve(root, rel, opts);
   if (!abs) return { ok: false, error: 'path escapes root' };
   let fh;
   try {
     fh = await openForRead(abs);
-    const s = await fh.stat();
+    const s = await verifyOpenedHandle(abs, fh, opts);
     // Directories and FIFOs are the trap here: readFile on a directory throws
     // (fine) but on a FIFO it BLOCKS forever with no size to check against, which
     // would hang the IPC call and, with it, the renderer's loading state.
-    if (!s.isFile()) return { ok: false, error: 'not a regular file' };
     if (s.size > maxBytes) {
       return { ok: false, error: `file too large (${(s.size / 1024 / 1024).toFixed(1)} MB)` };
     }
@@ -272,15 +296,23 @@ export async function readFileBinary(root: string, rel: string, maxBytes = MAX_B
   }
 }
 
-export async function writeFileText(root: string, rel: string, content: string): Promise<{
+export async function writeFileText(
+  root: string,
+  rel: string,
+  content: string,
+  opts?: { allowUncRoot?: boolean }
+): Promise<{
   ok: true; path: string;
 } | { ok: false; error: string }> {
-  const abs = await safeResolve(root, rel);
+  const abs = await safeResolve(root, rel, opts);
   if (!abs) return { ok: false, error: 'path escapes root' };
   let fh;
   try {
     fh = await open(abs, WRITE_FLAGS, 0o666);
+    await verifyOpenedHandle(abs, fh, opts);
+    await fh.truncate(0);
     await fh.writeFile(content, 'utf8');
+    await fh.sync().catch(() => {});
     return { ok: true, path: abs };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -344,6 +376,8 @@ export interface SearchOptions {
   skipName?: (name: string) => boolean;
   /** A folder at this absolute path is not walked (the hive inside a project). */
   skipDir?: (abs: string) => boolean;
+  /** Allow explicitly authorized UNC project roots. */
+  allowUncRoot?: boolean;
 }
 
 export type SearchOutcome =
@@ -380,7 +414,7 @@ function buildMatcher(query: string, o: SearchOptions): RegExp | { error: string
  * that says it gave up.
  */
 export async function searchInRoot(root: string, query: string, opts: SearchOptions = {}): Promise<SearchOutcome> {
-  const absRoot = await safeResolve(root, '');
+  const absRoot = await safeResolve(root, '', { allowUncRoot: opts.allowUncRoot === true });
   if (!absRoot) return { ok: false, error: 'path escapes root' };
   if (!query) return { ok: true, hits: [], truncated: false, filesScanned: 0 };
   const matcher = buildMatcher(query, opts);
@@ -404,11 +438,19 @@ export async function searchInRoot(root: string, query: string, opts: SearchOpti
       if (truncated) return;
       if (Date.now() > deadline) { truncated = true; return; }
       if (opts.skipName?.(e.name)) continue;
+      if (e.isSymbolicLink()) continue;
+      const entryPath = join(dirAbs, e.name);
       const rel = dirRel ? `${dirRel}/${e.name}` : e.name;
       if (e.isDirectory()) {
         if (SEARCH_SKIP_DIRS.has(e.name)) continue;
-        if (opts.skipDir?.(join(dirAbs, e.name))) continue;
-        await walk(join(dirAbs, e.name), rel);
+        if (opts.skipDir?.(entryPath)) continue;
+        try {
+          const ds = await lstat(entryPath);
+          if (ds.isSymbolicLink() || !ds.isDirectory()) continue;
+        } catch {
+          continue;
+        }
+        await walk(entryPath, rel);
         continue;
       }
       // A symlink is not followed: it can point outside the root, and the
@@ -416,12 +458,17 @@ export async function searchInRoot(root: string, query: string, opts: SearchOpti
       // filesystem chooses to send us.
       if (!e.isFile()) continue;
       let buf: Buffer;
+      let fh: FileHandle | undefined;
       try {
-        const s = await stat(join(dirAbs, e.name));
+        fh = await openForRead(entryPath);
+        const s = await verifyOpenedHandle(entryPath, fh, { allowUncRoot: opts.allowUncRoot });
         if (s.size > SEARCH_MAX_FILE_BYTES) continue;
-        buf = await readFile(join(dirAbs, e.name));
+        buf = await fh.readFile();
+        if (buf.byteLength > SEARCH_MAX_FILE_BYTES) continue;
       } catch {
         continue;
+      } finally {
+        await fh?.close().catch(() => {});
       }
       if (buf.subarray(0, SEARCH_SNIFF_BYTES).includes(0)) continue;
       filesScanned++;
@@ -459,26 +506,36 @@ export async function searchInRoot(root: string, query: string, opts: SearchOpti
 
 export type FsOpResult = { ok: true; path: string; rel: string } | { ok: false; error: string };
 
+const WINDOWS_RESERVED_RE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+
 /** Reject the names a path component may not have, before the filesystem is
  *  asked. A `..` component is caught by safeResolve; these are the ones that
  *  would otherwise succeed and produce something unusable. */
-function badName(rel: string): string | null {
-  if (!rel || !rel.trim()) return 'name is empty';
+export function badName(rel: string): string | null {
+  if (typeof rel !== 'string' || !rel || !rel.trim()) return 'name is empty';
   if (rel.includes('\0')) return 'name contains a null byte';
   if (rel.length > 1024) return 'name is too long';
+  if (rel.includes('\\')) return 'name contains a backslash';
   const parts = rel.split('/').filter(Boolean);
   if (!parts.length) return 'name is empty';
   for (const p of parts) {
     if (p === '.' || p === '..') return 'name contains a path segment that is not a name';
     if (p.trim() !== p) return 'name starts or ends with a space';
+    if (p.endsWith('.')) return 'name ends with a dot';
+    if (p.includes(':')) return 'name contains an invalid colon';
+    if (WINDOWS_RESERVED_RE.test(p)) return 'name is a reserved device name';
   }
   return null;
 }
 
-export async function makeDirIn(root: string, rel: string): Promise<FsOpResult> {
+export async function makeDirIn(
+  root: string,
+  rel: string,
+  opts?: { allowUncRoot?: boolean }
+): Promise<FsOpResult> {
   const bad = badName(rel);
   if (bad) return { ok: false, error: bad };
-  const abs = await safeResolve(root, rel);
+  const abs = await safeResolve(root, rel, opts);
   if (!abs) return { ok: false, error: 'path escapes root' };
   try {
     // Not recursive-silent: `recursive: true` succeeds on an existing folder,
@@ -494,10 +551,14 @@ export async function makeDirIn(root: string, rel: string): Promise<FsOpResult> 
 }
 
 /** Create an EMPTY file. Never truncates: `wx` fails if anything is there. */
-export async function createFileIn(root: string, rel: string): Promise<FsOpResult> {
+export async function createFileIn(
+  root: string,
+  rel: string,
+  opts?: { allowUncRoot?: boolean }
+): Promise<FsOpResult> {
   const bad = badName(rel);
   if (bad) return { ok: false, error: bad };
-  const abs = await safeResolve(root, rel);
+  const abs = await safeResolve(root, rel, opts);
   if (!abs) return { ok: false, error: 'path escapes root' };
   try {
     const h = await open(abs, 'wx');
@@ -514,30 +575,58 @@ export async function createFileIn(root: string, rel: string): Promise<FsOpResul
 /** Rename or move, both ends confined. Refuses to clobber an existing path:
  *  `rename` on POSIX silently replaces the destination, which would delete a
  *  file the person never named. */
-export async function renameIn(root: string, fromRel: string, toRel: string): Promise<FsOpResult> {
+export async function renameIn(
+  root: string,
+  fromRel: string,
+  toRel: string,
+  opts?: { allowUncRoot?: boolean }
+): Promise<FsOpResult> {
   const bad = badName(fromRel) ?? badName(toRel);
   if (bad) return { ok: false, error: bad };
-  const from = await safeResolve(root, fromRel);
-  const to = await safeResolve(root, toRel);
+  const from = await safeResolve(root, fromRel, opts);
+  const to = await safeResolve(root, toRel, opts);
   if (!from || !to) return { ok: false, error: 'path escapes root' };
-  if (from === to) return { ok: true, path: to, rel: toRel };
+  if (normalizeForCompare(from) === normalizeForCompare(to)) return { ok: true, path: to, rel: toRel };
+
   try {
-    await stat(to);
+    const srcStat = await lstat(from);
+    if (srcStat.isSymbolicLink() || (!srcStat.isFile() && !srcStat.isDirectory())) {
+      return { ok: false, error: 'source cannot be a symlink or special file' };
+    }
+  } catch (e) {
+    const err = e as NodeJS.ErrnoException;
+    if (err.code === 'ENOENT') return { ok: false, error: 'not found' };
+    return { ok: false, error: err.message ?? String(e) };
+  }
+
+  try {
+    // Use lstat so a dangling symlink/junction at `to` is still detected and refused.
+    await lstat(to);
     return { ok: false, error: 'already exists' };
-  } catch { /* the destination is free, which is what we want */ }
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
   try {
-    // The destination's parent has to exist; mkdir -p on the caller's behalf
-    // would turn a typo'd rename into a tree of empty folders.
-    await stat(dirname(to));
+    // The destination's parent has to exist as a real directory (not a symlink/junction).
+    const parentStat = await lstat(dirname(to));
+    if (parentStat.isSymbolicLink() || !parentStat.isDirectory()) {
+      return { ok: false, error: 'destination parent is not a real directory' };
+    }
   } catch {
     return { ok: false, error: 'the folder above it does not exist' };
   }
+
   try {
     await rename(from, to);
     return { ok: true, path: to, rel: toRel };
   } catch (e) {
     const err = e as NodeJS.ErrnoException;
     if (err.code === 'ENOENT') return { ok: false, error: 'not found' };
+    if (err.code === 'EEXIST') return { ok: false, error: 'already exists' };
+    if (err.code === 'EXDEV') return { ok: false, error: 'cannot move across different volumes' };
     return { ok: false, error: err.message ?? String(e) };
   }
 }

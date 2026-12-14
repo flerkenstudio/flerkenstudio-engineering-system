@@ -122,6 +122,23 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
     else draft.stage({ notifications: next });
   };
 
+  // Opt-in FAES security & verification controls (strictly disabled by default).
+  const faesSecretGuardSaved = config.faesSecretGuard === true;
+  const faesSecretGuard = draft.value<boolean>('faesSecretGuard', faesSecretGuardSaved);
+  const toggleFaesSecretGuard = (): void => {
+    const next = !faesSecretGuard;
+    if (next === faesSecretGuardSaved) draft.unstage(['faesSecretGuard']);
+    else draft.stage({ faesSecretGuard: next });
+  };
+
+  const faesVerificationLedgerSaved = config.faesVerificationLedger === true;
+  const faesVerificationLedger = draft.value<boolean>('faesVerificationLedger', faesVerificationLedgerSaved);
+  const toggleFaesVerificationLedger = (): void => {
+    const next = !faesVerificationLedger;
+    if (next === faesVerificationLedgerSaved) draft.unstage(['faesVerificationLedger']);
+    else draft.stage({ faesVerificationLedger: next });
+  };
+
   // ─── v0.3.4 redesign: settings that were onboarding-trapped or UI-less ────
   const cfgX = config as HarnessConfig & {
     strongKeepalive?: boolean; audience?: string; autoMode?: boolean;
@@ -923,6 +940,40 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                           <PixelButton variant={orchSpawnOn ? 'primary' : 'secondary'} size="sm" onClick={toggleOrchSpawn}>
                             {orchSpawnOn ? `me and ${godName}` : 'only me'}
                           </PixelButton>
+                        </div>
+                      </div>
+
+                      <div style={{ height: 1, background: 'var(--cth-ink-300)', margin: '12px 0' }} />
+
+                      <div>
+                        <div style={sectionHead}>{t('settings.faes.title')}</div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                              <span style={{ fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-900)' }}>
+                                {t('settings.faes.secretGuard')}
+                              </span>
+                              <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
+                                {t('settings.faes.secretGuardDesc')}
+                              </span>
+                            </div>
+                            <PixelButton variant={faesSecretGuard ? 'primary' : 'secondary'} size="sm" onClick={toggleFaesSecretGuard}>
+                              {faesSecretGuard ? t('common.on') : t('common.off')}
+                            </PixelButton>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                              <span style={{ fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-900)' }}>
+                                {t('settings.faes.verificationLedger')}
+                              </span>
+                              <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
+                                {t('settings.faes.verificationLedgerDesc')}
+                              </span>
+                            </div>
+                            <PixelButton variant={faesVerificationLedger ? 'primary' : 'secondary'} size="sm" onClick={toggleFaesVerificationLedger}>
+                              {faesVerificationLedger ? t('common.on') : t('common.off')}
+                            </PixelButton>
+                          </div>
                         </div>
                       </div>
 

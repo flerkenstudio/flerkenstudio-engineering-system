@@ -20,11 +20,49 @@
  * third-party skill means running someone else's instructions inside an agent
  * that has the user's tools, and that decision stays with the user.
  */
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, rmSync, rmdirSync, renameSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync, mkdirSync, rmSync, rmdirSync, renameSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { join, basename, dirname, resolve, sep } from 'node:path';
+import { join, basename, dirname, resolve, sep, isAbsolute } from 'node:path';
 import { homedir } from 'node:os';
 import { getBytes, getText } from './fetchText';
+import { isDeviceNamespacePath, isSameOrInsideCanonical, isUncPath, normalizeForCompare } from '../core/canonicalPath';
+
+export const CANONICAL_FAES_SKILLS: readonly string[] = [
+  'accessibility-review',
+  'agent-reliability-self-debugging',
+  'api-design',
+  'backend-engineering',
+  'code-review',
+  'code-review-ocr',
+  'database-design',
+  'design-review',
+  'design-system',
+  'devops-release',
+  'frontend-engineering',
+  'karpathy-guidelines',
+  'performance-engineering',
+  'ponytail',
+  'ponytail-audit',
+  'ponytail-debt',
+  'ponytail-gain',
+  'ponytail-help',
+  'ponytail-review',
+  'product-requirements',
+  'project-onboarding',
+  'release-hardening',
+  'secret-scanning',
+  'security-audit',
+  'security-review',
+  'testing-qa',
+  'unslop',
+  'verified-engineering',
+  'visual-qa'
+];
+
+export type FaesHelperScriptName = 'faes-secret-guard.mjs' | 'verify-ledger.py';
+export type SkillProvenance = 'faes' | 'bundled' | 'user' | 'project';
+
+const CANONICAL_FAES_SET = new Set<string>(CANONICAL_FAES_SKILLS);
 
 export interface LocalSkill {
   id: string;
@@ -34,6 +72,8 @@ export interface LocalSkill {
   provider: 'claude' | 'opencode' | 'codex';
   /** 'user' = global for the whole machine, 'project' = one repo, 'bundled' = ships with the app. */
   scope: 'user' | 'project' | 'bundled';
+  /** Trusted provenance derived in main process (`faes` only for canonical FAES bundled skills). */
+  provenance?: SkillProvenance;
   path: string;
 }
 
@@ -88,12 +128,17 @@ function scanSkillDir(
       try {
         if (!statSync(skillDir).isDirectory() || !existsSync(md)) continue;
         const fm = parseSkillFrontmatter(readFileSync(md, 'utf8'));
+        const provenance: SkillProvenance =
+          scope === 'bundled' && provider === 'claude' && CANONICAL_FAES_SET.has(entry)
+            ? 'faes'
+            : scope;
         out.push({
           id: `${scope}:${entry}`,
           name: fm.name || entry,
           description: fm.description || '',
           provider,
           scope,
+          provenance,
           path: skillDir
         });
       } catch { /* one unreadable skill must not hide the rest */ }
@@ -117,6 +162,7 @@ function scanPluginDir(dir: string, provider: LocalSkill['provider'], scope: Loc
         description: `Plugin in ${basename(dirname(dir))}/${basename(dir)}`,
         provider,
         scope,
+        provenance: scope,
         path: join(dir, entry)
       });
     }
@@ -124,16 +170,142 @@ function scanPluginDir(dir: string, provider: LocalSkill['provider'], scope: Loc
   return out;
 }
 
+export function validateFaesSkillsDirectory(
+  rawDir: string,
+  opts?: { userDataDir?: string | null }
+): { ok: true; canonicalPath: string; skills: string[] } | { ok: false; error: string } {
+  if (typeof rawDir !== 'string' || !rawDir.trim() || rawDir.includes('\0')) {
+    return { ok: false, error: 'invalid FAES skills path' };
+  }
+  if (isDeviceNamespacePath(rawDir) || isUncPath(rawDir)) {
+    return { ok: false, error: 'device namespace and UNC paths are not allowed for FAES skills' };
+  }
+  if (!isAbsolute(rawDir)) {
+    return { ok: false, error: 'FAES skills path must be absolute' };
+  }
+  let realDir: string;
+  try {
+    const ls = lstatSync(rawDir);
+    if (!ls.isDirectory() && !ls.isSymbolicLink()) {
+      return { ok: false, error: 'FAES skills path is not a directory' };
+    }
+    realDir = realpathSync(rawDir);
+    if (!statSync(realDir).isDirectory()) {
+      return { ok: false, error: 'FAES skills path is not a directory' };
+    }
+  } catch {
+    return { ok: false, error: 'FAES skills directory does not exist' };
+  }
+  if (isDeviceNamespacePath(realDir) || isUncPath(realDir)) {
+    return { ok: false, error: 'canonical FAES skills path resolved to UNC or device namespace' };
+  }
+  if (opts?.userDataDir) {
+    try {
+      const realUd = realpathSync(resolve(opts.userDataDir));
+      if (isSameOrInsideCanonical(realUd, realDir) || isSameOrInsideCanonical(realDir, realUd)) {
+        return { ok: false, error: 'FAES skills directory cannot overlap internal userData' };
+      }
+    } catch {
+      const normUd = normalizeForCompare(resolve(opts.userDataDir));
+      if (isSameOrInsideCanonical(normUd, realDir) || isSameOrInsideCanonical(realDir, normUd)) {
+        return { ok: false, error: 'FAES skills directory cannot overlap internal userData' };
+      }
+    }
+  }
+  const missing: string[] = [];
+  for (const name of CANONICAL_FAES_SKILLS) {
+    const mdPath = join(realDir, name, 'SKILL.md');
+    if (!existsSync(mdPath)) {
+      missing.push(name);
+      continue;
+    }
+    try {
+      const fm = parseSkillFrontmatter(readFileSync(mdPath, 'utf8'));
+      if (fm.name !== name || !fm.description) missing.push(name);
+    } catch {
+      missing.push(name);
+    }
+  }
+  if (missing.length > 0) {
+    return {
+      ok: false,
+      error: `incomplete FAES skills directory (missing or invalid: ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ', ...' : ''})`
+    };
+  }
+  return { ok: true, canonicalPath: realDir, skills: [...CANONICAL_FAES_SKILLS] };
+}
+
+export function resolveFaesSkillsDir(opts: {
+  isPackaged: boolean;
+  appPath: string;
+  resourcesPath: string;
+  userDataDir?: string | null;
+  env?: NodeJS.ProcessEnv;
+}): string | null {
+  if (opts.isPackaged) {
+    // In packaged builds, extraResources merges FAES skills directly into <resourcesPath>/skills.
+    return null;
+  }
+  const envOverride = opts.env?.FAES_SKILLS_DIR?.trim();
+  const candidate = envOverride
+    ? envOverride
+    : resolve(opts.appPath, '..', 'flerkenstudio-engineering-system', 'skills');
+  const check = validateFaesSkillsDirectory(candidate, { userDataDir: opts.userDataDir });
+  return check.ok ? check.canonicalPath : null;
+}
+
+export function resolveFaesHelperScript(
+  scriptName: FaesHelperScriptName,
+  opts: {
+    isPackaged: boolean;
+    appPath: string;
+    resourcesPath: string;
+    userDataDir?: string | null;
+    env?: NodeJS.ProcessEnv;
+  }
+): string | null {
+  if (opts.isPackaged) {
+    const packaged = join(opts.resourcesPath, 'faes-scripts', scriptName);
+    return existsSync(packaged) ? packaged : null;
+  }
+  const skillsDir = resolveFaesSkillsDir(opts);
+  const faesRoot = skillsDir
+    ? dirname(skillsDir)
+    : resolve(opts.appPath, '..', 'flerkenstudio-engineering-system');
+  const candidate = join(faesRoot, 'scripts', scriptName);
+  if (isDeviceNamespacePath(candidate) || isUncPath(candidate)) return null;
+  try {
+    return existsSync(candidate) && statSync(candidate).isFile() ? realpathSync(candidate) : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Everything installed, deduped by (provider, name) with the most specific scope
  * winning — a project skill shadows the user's, which shadows the bundled copy,
  * which is the same precedence the CLIs themselves apply.
  */
-export function listLocalSkills(opts: { cwds: string[]; bundledDir: string | null }): LocalSkill[] {
+export function listLocalSkills(opts: {
+  cwds: string[];
+  bundledDir?: string | null;
+  bundledDirs?: readonly (string | null | undefined)[];
+}): LocalSkill[] {
   // The home the ENGINES run with: this process's own.
   const home = homedir();
+  const bundledCandidates = [opts.bundledDir, ...(opts.bundledDirs ?? [])].filter(
+    (d): d is string => typeof d === 'string' && d.trim().length > 0
+  );
+  const seenBundled = new Set<string>();
+  const bundledSkills: LocalSkill[] = [];
+  for (const dir of bundledCandidates) {
+    const key = normalizeForCompare(resolve(dir));
+    if (seenBundled.has(key)) continue;
+    seenBundled.add(key);
+    bundledSkills.push(...scanSkillDir(dir, 'claude', 'bundled'));
+  }
   const found: LocalSkill[] = [
-    ...(opts.bundledDir ? scanSkillDir(opts.bundledDir, 'claude', 'bundled') : []),
+    ...bundledSkills,
     ...scanSkillDir(join(home, '.claude', 'skills'), 'claude', 'user'),
     ...scanPluginDir(join(home, '.config', 'opencode', 'plugin'), 'opencode', 'user'),
     ...scanPluginDir(join(home, '.codex', 'plugins'), 'codex', 'user')

@@ -73,6 +73,10 @@ export interface HarnessConfig {
    *  false. Mirrors src/main/config.ts. */
   openLastHiveOnLaunch?: boolean;
   registeredRepos: string[];
+  /** Opt-in Phase 4D.3: staged secret-guard check at PreToolUse git commit. Default false. */
+  faesSecretGuard?: boolean;
+  /** Opt-in Phase 4D.4: explicit user-initiated verify-ledger.py checks. Default false. */
+  faesVerificationLedger?: boolean;
   autoMode: boolean;
   /** May the orchestrator ("Michael") spin up agents on its own? Default FALSE,
    *  so an absent value reads as off. Mirrors src/main/config.ts. */

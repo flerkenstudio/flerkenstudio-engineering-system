@@ -16,6 +16,7 @@ import { PixelButton } from './PixelButton';
 import type { LocalSkill, CatalogSkill } from '../../../preload';
 
 type Mode = 'installed' | 'browse';
+type SourceFilter = 'all' | 'faes' | 'bundled' | 'user' | 'project';
 
 const PROVIDER_LABEL: Record<LocalSkill['provider'], string> = {
   claude: 'Claude Code',
@@ -38,6 +39,7 @@ function Chip({ text, tone = 'quiet' }: { text: string; tone?: 'quiet' | 'accent
 export function SkillsTab({ agentCwd }: { agentCwd?: string }) {
   const { t } = useTranslation();
   const [mode, setMode] = useState<Mode>('installed');
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
   const [query, setQuery] = useState('');
   const [local, setLocal] = useState<LocalSkill[] | null>(null);
   const [catalog, setCatalog] = useState<CatalogSkill[] | null>(null);
@@ -76,11 +78,14 @@ export function SkillsTab({ agentCwd }: { agentCwd?: string }) {
   const q = query.trim().toLowerCase();
 
   const shownLocal = useMemo(() => {
-    const list = local ?? [];
+    let list = local ?? [];
+    if (sourceFilter !== 'all') {
+      list = list.filter((s) => (s.provenance ?? s.scope) === sourceFilter);
+    }
     if (!q) return list;
     return list.filter((s) =>
       s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q));
-  }, [local, q]);
+  }, [local, sourceFilter, q]);
 
   const owners = useMemo(() => {
     const counts = new Map<string, number>();
@@ -188,6 +193,25 @@ export function SkillsTab({ agentCwd }: { agentCwd?: string }) {
             fontFamily: 'var(--cth-font-ui)', fontSize: 12
           }}
         />
+        {mode === 'installed' && (
+          <select
+            value={sourceFilter}
+            onChange={(e) => setSourceFilter(e.target.value as SourceFilter)}
+            aria-label={t('skillsTab.allSources')}
+            style={{
+              padding: '4px 6px', maxWidth: 180,
+              background: 'var(--cth-paper-100)', color: 'var(--cth-ink-900)',
+              border: 'none', boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)',
+              fontFamily: 'var(--cth-font-ui)', fontSize: 12
+            }}
+          >
+            <option value="all">{t('skillsTab.allSources')}</option>
+            <option value="faes">{t('skillsTab.provenance.faes')}</option>
+            <option value="bundled">{t('skillsTab.provenance.bundled')}</option>
+            <option value="user">{t('skillsTab.provenance.user')}</option>
+            <option value="project">{t('skillsTab.provenance.project')}</option>
+          </select>
+        )}
         {mode === 'browse' && (
           <select
             value={category}
@@ -239,14 +263,19 @@ export function SkillsTab({ agentCwd }: { agentCwd?: string }) {
             </Muted>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {shownLocal.map((s) => (
+              {shownLocal.map((s) => {
+                const provenance = s.provenance ?? s.scope;
+                return (
                 <div key={s.id + s.path} style={rowStyle}>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                     <span style={{ fontFamily: 'var(--cth-font-display)', fontSize: 11, flex: 1, minWidth: 0 }}>
                       {s.name.toUpperCase()}
                     </span>
                     <Chip text={PROVIDER_LABEL[s.provider]} />
-                    <Chip text={s.scope} tone={s.scope === 'project' ? 'accent' : 'quiet'} />
+                    <Chip
+                      text={t(`skillsTab.provenance.${provenance}`)}
+                      tone={provenance === 'faes' || provenance === 'project' ? 'accent' : 'quiet'}
+                    />
                   </div>
                   {s.description && (
                     <div style={{ fontSize: 12, color: 'var(--cth-ink-700)', lineHeight: 1.45 }}>
@@ -287,7 +316,8 @@ export function SkillsTab({ agentCwd }: { agentCwd?: string }) {
                     )}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )
         ) : catalog === null ? <Muted>{t('skillsTab.loadingCatalog')}</Muted>

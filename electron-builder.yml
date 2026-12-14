@@ -52,6 +52,18 @@ extraResources:
   # repo resources/skills). Directory copy preserves the <id>/SKILL.md tree.
   - from: resources/skills
     to: skills
+  # Canonical FAES v4 skills merged into <process.resourcesPath>/skills at package time
+  # (excludes top-level README.md; preserves references/, scripts/, agents/, and validators).
+  - from: ../flerkenstudio-engineering-system/skills
+    to: skills
+    filter:
+      - "**/*"
+      - "!README.md"
+  # Canonical FAES helper scripts referenced by secret-scanning and verified-engineering.
+  - from: ../flerkenstudio-engineering-system/scripts/faes-secret-guard.mjs
+    to: faes-scripts/faes-secret-guard.mjs
+  - from: ../flerkenstudio-engineering-system/scripts/verify-ledger.py
+    to: faes-scripts/verify-ledger.py
 
 asarUnpack:
   - "**/node_modules/node-pty/**"
