@@ -31,6 +31,7 @@ import { listDir, readFileText, readFileBinary, writeFileText, statAbs, expandTi
 import { canonicalizeExisting, canonicalizePending, isDeviceNamespacePath, isSameOrInsideCanonical, isUncPath, normalizeForCompare } from '../core/canonicalPath';
 import { PathAuthorizer, validateIpcSender } from './pathAuth';
 import { createTerminalOpenHandler } from './terminalOpen';
+import { createOpenExternalHandler } from './openExternal';
 import { readToolsStatus } from './toolsStatus';
 import type { UsageLimitsReadOptions } from '../shared/usageLimits';
 import { createContextTriggerTimer } from '../core/contextTriggerTimer';
@@ -6600,13 +6601,13 @@ ipcMain.handle('app:setNotifications', (_evt, val) => writeConfig({ notification
  *  schemes. macOS uses `x-apple.systempreferences:`, Windows uses `ms-settings:`
  *  (Linux has no universal settings URI, so the renderer never sends one there).
  *  Used by the onboarding "Permissions & reliability" step. */
-ipcMain.handle('app:openExternal', async (_evt, url: unknown) => {
-  if (typeof url !== 'string' || !/^(x-apple\.systempreferences:|ms-settings:|https:\/\/)/.test(url)) {
-    return { ok: false, error: 'blocked url' };
-  }
-  await shell.openExternal(url);
-  return { ok: true };
-});
+ipcMain.handle(
+  'app:openExternal',
+  createOpenExternalHandler({
+    checkTrustedIpcSender,
+    openExternal: (url) => shell.openExternal(url)
+  })
+);
 /** Toggle macOS "Open at Login" — fully programmatic, no permission prompt.
  *  Returns the resulting state so the renderer toggle reflects reality. */
 ipcMain.handle('app:setLoginItem', (_evt, enabled: unknown) => {

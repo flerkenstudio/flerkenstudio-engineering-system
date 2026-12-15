@@ -10,6 +10,7 @@ const loadTs = require('./load-ts.cjs');
 const { isSameOrInsideCanonical, isDeviceNamespacePath, isUncPath } = loadTs('src/core/canonicalPath.ts');
 const { PathAuthorizer, DialogGrantStore, validateIpcSender } = loadTs('src/main/pathAuth.ts');
 const { createTerminalOpenHandler } = loadTs('src/main/terminalOpen.ts');
+const { createOpenExternalHandler } = loadTs('src/main/openExternal.ts');
 const { EventEmitter } = require('node:events');
 const {
   listDir,
@@ -400,4 +401,93 @@ test('terminal:openAtFolder behavioral handler enforces sender, authorizeAgentCw
     assert.equal(spawnCalls.length, 2);
     assert.deepEqual(spawnCalls[1], { cmd: 'open', args: ['-a', 'Terminal', realDialogDir] });
   });
+});
+
+test('app:openExternal enforces trusted IPC sender, scheme allowlist, and credential rejection', async () => {
+  const indexSrc = fs.readFileSync(path.resolve(__dirname, '..', 'src', 'main', 'index.ts'), 'utf8');
+  const openExtIdx = indexSrc.indexOf("'app:openExternal'");
+  assert.ok(openExtIdx !== -1);
+  const openExtSlice = indexSrc.slice(openExtIdx, openExtIdx + 200);
+  assert.ok(
+    openExtSlice.includes('createOpenExternalHandler') && openExtSlice.includes('checkTrustedIpcSender'),
+    'app:openExternal must wire createOpenExternalHandler with checkTrustedIpcSender'
+  );
+
+  const ownPages = {
+    rendererUrl: 'http://localhost:5173',
+    rendererDir: path.resolve(__dirname, '..', 'out', 'renderer')
+  };
+  const checkTrustedIpcSender = (evt) => {
+    const res = validateIpcSender({
+      hasWindow: evt.__hasWindow !== false,
+      isDestroyed: false,
+      isMainFrame: evt.senderFrame === evt.sender?.mainFrame,
+      frameUrl: evt.senderFrame?.url ?? '',
+      ownPages
+    });
+    if (!res.ok) return res;
+    return { ok: true, webContentsId: evt.sender.id };
+  };
+
+  const opened = [];
+  const handler = createOpenExternalHandler({
+    checkTrustedIpcSender,
+    openExternal: async (url) => { opened.push(url); }
+  });
+
+  const mainFrame = { url: 'http://localhost:5173/index.html' };
+  const trustedEvt = { sender: { id: 10, mainFrame }, senderFrame: mainFrame };
+  const untrustedOriginEvt = {
+    sender: { id: 10, mainFrame: { url: 'https://evil.example/index.html' } },
+    senderFrame: { url: 'https://evil.example/index.html' }
+  };
+  const subframeEvt = {
+    sender: { id: 10, mainFrame },
+    senderFrame: { url: 'http://localhost:5173/subframe.html' }
+  };
+  const noWindowEvt = {
+    __hasWindow: false,
+    sender: { id: 10, mainFrame },
+    senderFrame: mainFrame
+  };
+
+  // Allowed URLs from trusted sender
+  for (const okUrl of [
+    'https://example.com/docs?q=1',
+    'ms-settings:privacy-microphone',
+    'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles'
+  ]) {
+    const res = await handler(trustedEvt, okUrl);
+    assert.deepEqual(res, { ok: true });
+  }
+  assert.equal(opened.length, 3);
+
+  // Untrusted senders rejected before opening
+  for (const badEvt of [untrustedOriginEvt, subframeEvt, noWindowEvt]) {
+    const res = await handler(badEvt, 'https://example.com');
+    assert.equal(res.ok, false);
+  }
+  assert.equal(opened.length, 3);
+
+  // Rejected schemes, embedded credentials, malformed, empty, and non-string inputs
+  for (const badUrl of [
+    'http://example.com',
+    'javascript:alert(1)',
+    'file:///C:/Windows/System32/cmd.exe',
+    'https://user@example.com',
+    'https://:pass@example.com',
+    'https://user:pass@example.com/path',
+    'https://[invalid-host',
+    'https://',
+    '',
+    '   ',
+    'https://example.com\0evil',
+    null,
+    123,
+    {}
+  ]) {
+    const res = await handler(trustedEvt, badUrl);
+    assert.equal(res.ok, false, `Expected rejection for ${String(badUrl)}`);
+  }
+  assert.equal(opened.length, 3);
 });

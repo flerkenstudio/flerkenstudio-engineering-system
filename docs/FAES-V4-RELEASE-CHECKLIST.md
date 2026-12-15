@@ -10,10 +10,11 @@
 - [x] Phase 4G.9 FlerkenStudio user-facing rebranding implemented while preserving `in.munderdiffl.app`, `munder-difflin`, `%APPDATA%\munder-difflin`, and legal notices.
 - [x] Phase 4G.10 Windows x64 branded build (`npm run dist:win`) succeeded (`exit 0`).
 - [x] Phase 4G.11 Fresh NSIS install, uninstall, and portable acceptance **PASS** in isolated directories.
+- [x] FAES v4.1 `S-01` (`app:openExternal` sender & credential validation) and `S-04` (CycloneDX SBOM `docs/FAES-V4.1-SBOM.cdx.json`) completed and verified (`75/75` tests).
 
 ## Remaining Gates Before Public External Distribution
 - [ ] **Authenticode Signing:** Sign `FlerkenStudio.exe`, `elevate.exe`, `Uninstall FlerkenStudio.exe`, `FlerkenStudio-0.6.0-win-x64-setup.exe`, and `FlerkenStudio-0.6.0-win-x64-portable.exe` with a publicly trusted certificate + RFC 3161 timestamp.
 - [ ] **Interactive Desktop GUI Walkthrough:** Verify visible window, `SkillsTab`, `Settings`, `GitTab`, terminal launch, and `Swarm Office` in an interactive Windows desktop session.
 - [ ] **Upgrade Compatibility (Test B):** Verify Munder Difflin → FlerkenStudio in-place NSIS upgrade in a disposable Windows VM/profile.
-- [ ] **SBOM & Final Backup Push:** Generate CycloneDX/SPDX SBOM in CI and push final Phase 4G.9–4G.16 commit to `faes/faes-v4-release-checkpoint`.
+- [ ] **Final Backup Push & Rebuilt Branded Artifacts (if shipping v4.1):** Push final commit to `faes/faes-v4-release-checkpoint`; rebuild Windows binaries if distributing `S-01` fix.
 - [ ] **macOS & Linux (Separate Future Milestones):** Execute native builds, signing/notarization (macOS), and runtime tests on macOS and Linux hosts before claiming platform support.
