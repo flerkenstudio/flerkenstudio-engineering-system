@@ -2,12 +2,14 @@
 
 <img src="./docs/media/og-landing.png" alt="Munder Difflin: coolest app to use agents. Run an office of AI agents on subscriptions you already pay for." width="900">
 
-# Munder Difflin
+# FlerkenStudio (FAES v4.0.0 · App v0.6.0)
 
-### Coolest app to use agents
+### Coolest app to use agents — powered by FlerkenStudio Engineering System (FAES v4)
 
 Use the subscriptions you already pay for to run an office of AI agents on your own computer.<br>
-Works with Claude, ChatGPT, Grok, Gemini and more. Free and open source.
+Built on the **Munder Difflin Classic** desktop runtime (MIT licensed) with integrated FAES v4 security, 46 skills (29 FAES + 17 Munder Difflin), Swarm Office synchronization, opt-in Secret Guard, and opt-in Verification Ledger.
+
+> **FlerkenStudio FAES v4 Documentation:** [Installation Guide](./docs/FAES-V4-INSTALLATION-GUIDE.md) · [User Guide](./docs/FAES-V4-USER-GUIDE.md) · [Upgrade Guide](./docs/FAES-V4-UPGRADE-GUIDE.md) · [Security Summary](./docs/FAES-V4-SECURITY-SUMMARY.md) · [Platform Compatibility](./docs/FAES-V4-PLATFORM-COMPATIBILITY.md) · [Release Manifest](./docs/FAES-V4-RELEASE-MANIFEST.md)
 
 <p>
   <a href="./LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-F4D35E.svg?style=flat-square&labelColor=6E1423"></a>
