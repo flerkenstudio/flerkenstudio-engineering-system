@@ -201,6 +201,9 @@ export function App() {
   });
   useEffect(() => { markHiveOpen(hiveOpened); }, [hiveOpened]);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  useEffect(() => {
+    if (addAgentOpen && settingsOpen) setSettingsOpen(false);
+  }, [addAgentOpen, settingsOpen]);
   /** Which tab Settings opens on. Set by a `cth:open-settings` deep link, reset
    *  to undefined (→ General) whenever the modal is opened the normal way. */
   const [settingsSection, setSettingsSection] = useState<SettingsSection | undefined>(undefined);

@@ -332,11 +332,20 @@ export function windowsFallbackCandidates(
   return candidates;
 }
 
+function pickWindowsWhereCandidate(stdout: unknown): string | null {
+  const lines = String(stdout ?? '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && existsSync(line));
+  if (lines.length === 0) return null;
+  const executable = lines.find((line) => /\.(exe|com|cmd|bat)$/i.test(line));
+  return executable ?? lines[0];
+}
+
 function whereAsync(command: string): Promise<string | null> {
   return new Promise((resolve) => {
     execFile('where', [command], { encoding: 'utf8', timeout: 3000 }, (_error, stdout) => {
-      const resolvedPath = String(stdout ?? '').trim().split(/\r?\n/)[0];
-      resolve(resolvedPath && existsSync(resolvedPath) ? resolvedPath : null);
+      resolve(pickWindowsWhereCandidate(stdout));
     });
   });
 }
@@ -383,8 +392,8 @@ export function resolveCommand(command: string): string {
     // (libuv resolves it to where.exe via PATHEXT) keeps cmd.exe out of the loop.
     try {
       const res = spawnSync('where', [command], { encoding: 'utf8', timeout: 3000 });
-      const path = (res.stdout ?? '').trim().split(/\r?\n/)[0];
-      if (path && existsSync(path)) return path;
+      const resolved = pickWindowsWhereCandidate(res.stdout);
+      if (resolved) return resolved;
     } catch { /* fall through */ }
     const winCandidates = windowsFallbackCandidates(command);
     for (const c of winCandidates) if (existsSync(c)) return c;
