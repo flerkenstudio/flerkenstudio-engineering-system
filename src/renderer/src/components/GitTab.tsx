@@ -5,6 +5,7 @@ import { CommitGraph } from './git/CommitGraph';
 import { runVerifyLedgerAction, type NormalizedLedgerResult } from './git/verifyLedgerState';
 import { PixelButton } from './PixelButton';
 import { Icon } from './Icon';
+import { ContextualTip } from './ContextualTip';
 
 interface GitCommit {
   sha: string;
@@ -174,6 +175,10 @@ export function GitTab({ cwd }: GitTabProps) {
             {loading ? '...' : t('gitTab.refresh')}
           </PixelButton>
         </div>
+      </div>
+
+      <div style={{ padding: '6px 10px 0' }}>
+        <ContextualTip tipId="git" />
       </div>
 
       {ledgerEnabled && ledgerResult && (

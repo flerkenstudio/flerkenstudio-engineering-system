@@ -33,8 +33,12 @@ import {
   providerPreset,
   isClaudeProvider
 } from '@/store/config';
+import type { ToolStatus } from '@shared/toolCatalog';
+import type { ProviderCliProbe } from '@shared/cliProbe';
+import { pickInitialProvider, providerInstallInstruction } from '@shared/providerSelection';
 import { useRtl } from '@/i18n/useDirection';
 import { BooCopied, WebTick, settle, useKitOn } from './season/Kit';
+import { ContextualTip } from './ContextualTip';
 
 const ACCENTS: AccentColorName[] = ['coral', 'mint', 'sky', 'lemon', 'lilac', 'peach'];
 
@@ -123,11 +127,11 @@ Repos, tools, style, or constraints to respect:
 // Command (it's the spawn command assembled from provider+model+flags); Workspace
 // clusters Folder + Git isolation + Resume (all "where/how it runs"). Capabilities
 // isn't a field here — it rides an imported hire manifest (the pinned banner).
-type SectionKey = 'identity' | 'workspace' | 'engine' | 'briefing';
+type SectionKey = 'engine' | 'identity' | 'workspace' | 'briefing';
 const SECTIONS: { key: SectionKey; labelKey: string; hintKey: string }[] = [
+  { key: 'engine',    labelKey: 'addAgent.sections.engine.label',    hintKey: 'addAgent.sections.engine.hint' },
   { key: 'identity',  labelKey: 'addAgent.sections.identity.label',  hintKey: 'addAgent.sections.identity.hint' },
   { key: 'workspace', labelKey: 'addAgent.sections.workspace.label', hintKey: 'addAgent.sections.workspace.hint' },
-  { key: 'engine',    labelKey: 'addAgent.sections.engine.label',    hintKey: 'addAgent.sections.engine.hint' },
   { key: 'briefing',  labelKey: 'addAgent.sections.briefing.label',  hintKey: 'addAgent.sections.briefing.hint' }
 ];
 
@@ -279,8 +283,47 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
   const [held, setHeld] = useState<StartAttempt | null>(null);
   // Its card stays from Allow's press until the start answers (main ends the hold first).
   const heldCard = useCodexCard(held?.ptyId);
-  // Which config section the left sidebar index is showing.
-  const [section, setSection] = useState<SectionKey>('identity');
+  // Which config section the left sidebar index is showing (Provider & CLI Setup first).
+  const [section, setSection] = useState<SectionKey>('engine');
+  const [engineTools, setEngineTools] = useState<ToolStatus[]>([]);
+  const [cliProbe, setCliProbe] = useState<ProviderCliProbe | null>(null);
+  const [cliProbing, setCliProbing] = useState(false);
+  const [probeNonce, setProbeNonce] = useState(0);
+  const [copiedInstall, setCopiedInstall] = useState(false);
+  const [providerPickedByUser, setProviderPickedByUser] = useState(Boolean(pendingHire?.provider));
+
+  useEffect(() => {
+    let cancelled = false;
+    void window.cth.toolsStatus?.().then((tools) => {
+      if (cancelled || !Array.isArray(tools)) return;
+      setEngineTools(tools);
+      if (!providerPickedByUser && !pendingHire?.provider) {
+        const chosen = pickInitialProvider(initialProvider, tools);
+        if (chosen !== provider) {
+          const nextModel = isClaudeProvider(chosen) ? config.defaultModel : config.providerDefaultModels?.[chosen];
+          setProvider(chosen);
+          setModel(nextModel);
+          setCommand(buildSpawnCommand(config, nextModel, chosen));
+        }
+      }
+    }).catch(() => { /* best-effort probe */ });
+    return () => { cancelled = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setCliProbing(true);
+    void window.cth.probeProviderCli?.(provider, command).then((res) => {
+      if (!cancelled) {
+        setCliProbe(res);
+        setCliProbing(false);
+      }
+    }).catch(() => {
+      if (!cancelled) setCliProbing(false);
+    });
+    return () => { cancelled = true; };
+  }, [provider, command, probeNonce]);
   // "Generate a hire with AI" helper — reveals a copy-paste prompt (item 7).
   const [showHirePrompt, setShowHirePrompt] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
@@ -594,6 +637,7 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
               around the section pane. maxHeight keeps the dialog within the
               viewport (title bar stays pinned). */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 16, maxHeight: '86vh', overflowY: 'auto' }}>
+            <ContextualTip tipId="add-agent" tutorialState={config.onboardingTutorial} />
             {hireMeta && (
               <div style={{
                 padding: '6px 10px',
@@ -922,6 +966,7 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
 
                 {section === 'engine' && (
                   <>
+                    <ContextualTip tipId="cli-provider" tutorialState={config.onboardingTutorial} />
                     <Row label={tr('addAgent.provider')}>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         {AGENT_PROVIDER_PRESETS.map((p) => {
@@ -929,7 +974,7 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
                           return (
                             <button
                               key={p.id}
-                              onClick={() => pickProvider(p.id)}
+                              onClick={() => { setProviderPickedByUser(true); pickProvider(p.id); }}
                               title={
                                 p.id === 'antigravity'
                                   ? tr('addAgent.providerAntigravity')
@@ -952,6 +997,21 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
                             >
                               <ProviderLogo provider={p.id} size={14} />
                               {p.label}
+                              {(() => {
+                                const tool = engineTools.find((t) => t.id === p.id);
+                                if (!tool) return null;
+                                return (
+                                  <span style={{
+                                    fontSize: 9,
+                                    padding: '0 4px',
+                                    background: tool.found ? 'var(--cth-mint-light)' : 'var(--cth-paper-100)',
+                                    boxShadow: `inset 0 0 0 1px ${tool.found ? 'var(--cth-mint)' : 'var(--cth-ink-300)'}`,
+                                    color: tool.found ? 'var(--cth-ink-900)' : 'var(--cth-ink-500)'
+                                  }}>
+                                    {tool.found ? '✓' : '—'}
+                                  </span>
+                                );
+                              })()}
                             </button>
                           );
                         })}
@@ -1064,18 +1124,117 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
                       <input
                         value={command}
                         onChange={(e) => setCommand(e.target.value)}
-                        placeholder={
-                          provider === 'antigravity'
-                            ? 'agy'
-                            : provider === 'codex'
-                              ? 'codex'
-                              : provider === 'custom'
-                                ? 'your-agent-cli'
-                                : 'claude'
-                        }
+                        placeholder={preset.defaultCommand || 'your-agent-cli'}
                         style={{ ...inputStyle, fontFamily: 'var(--cth-font-mono)' }}
                       />
                     </Row>
+
+                    {cliProbe && (
+                      <div
+                        data-cli-probe={cliProbe.provider}
+                        style={{
+                          padding: '8px 10px',
+                          background: cliProbe.installed ? 'var(--cth-mint-light)' : 'var(--cth-cream-100)',
+                          boxShadow: `inset 0 0 0 1px ${cliProbe.installed ? 'var(--cth-mint)' : 'var(--cth-ink-300)'}`,
+                          display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, color: 'var(--cth-ink-900)'
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <span style={{ fontFamily: 'var(--cth-font-display)', fontSize: 9 }}>
+                            {cliProbing ? 'CHECKING CLI…' : cliProbe.installed ? 'CLI READY' : 'CLI NOT INSTALLED'}
+                          </span>
+                          {cliProbe.installed && cliProbe.version && (
+                            <span style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 11, color: 'var(--cth-ink-700)' }}>
+                              {cliProbe.version}
+                            </span>
+                          )}
+                          {cliProbe.installed && (
+                            <span style={{
+                              marginLeft: 'auto', fontSize: 11,
+                              color: cliProbe.signIn === 'signed-out' ? 'var(--cth-coral)' : 'var(--cth-ink-700)'
+                            }}>
+                              {cliProbe.signIn === 'signed-in'
+                                ? 'Signed in'
+                                : cliProbe.signIn === 'signed-out'
+                                  ? 'Sign-in required (terminal will prompt)'
+                                  : 'Auth verified at launch'}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setProbeNonce((n) => n + 1)}
+                            disabled={cliProbing}
+                            style={{
+                              marginLeft: cliProbe.installed ? 0 : 'auto',
+                              padding: '2px 7px', border: 'none', cursor: 'pointer',
+                              background: 'var(--cth-paper-100)',
+                              boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)',
+                              fontFamily: 'var(--cth-font-ui)', fontSize: 11, color: 'var(--cth-ink-900)'
+                            }}
+                          >
+                            Check again
+                          </button>
+                        </div>
+
+                        {cliProbe.installed && cliProbe.path && (
+                          <div style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 11, color: 'var(--cth-ink-700)', wordBreak: 'break-all' }}>
+                            {cliProbe.path}
+                          </div>
+                        )}
+
+                        {!cliProbe.installed && (
+                          <>
+                            <div style={{ color: 'var(--cth-ink-700)', lineHeight: '17px' }}>
+                              {cliProbe.bin
+                                ? `${cliProbe.label} (${cliProbe.bin}) was not found on PATH. Install it manually below, or click Spawn Agent to open the guided terminal installer (requires your confirmation).`
+                                : (cliProbe.error ?? 'Enter a valid command to check.')}
+                            </div>
+                            {(() => {
+                              const cmdText = providerInstallInstruction(cliProbe);
+                              if (!cmdText) return null;
+                              return (
+                                <div style={{ display: 'flex', gap: 6, alignItems: 'stretch' }}>
+                                  <code style={{
+                                    flex: 1, minWidth: 0, fontFamily: 'var(--cth-font-mono)', fontSize: 11,
+                                    padding: '4px 6px', background: 'var(--cth-paper-100)',
+                                    boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)',
+                                    overflowX: 'auto', whiteSpace: 'pre'
+                                  }}>{cmdText}</code>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      void navigator.clipboard.writeText(cmdText).then(() => {
+                                        setCopiedInstall(true);
+                                        setTimeout(() => setCopiedInstall(false), 1200);
+                                      }).catch(() => {});
+                                    }}
+                                    style={{
+                                      flexShrink: 0, padding: '0 8px', border: 'none', cursor: 'pointer',
+                                      background: 'var(--cth-paper-100)',
+                                      boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)',
+                                      fontFamily: 'var(--cth-font-ui)', fontSize: 11
+                                    }}
+                                  >
+                                    {copiedInstall ? 'Copied ✓' : 'Copy'}
+                                  </button>
+                                </div>
+                              );
+                            })()}
+                            {cliProbe.docsUrl && (
+                              <div>
+                                <a
+                                  href={cliProbe.docsUrl}
+                                  onClick={(e) => { e.preventDefault(); void window.cth.openExternal(cliProbe.docsUrl!); }}
+                                  style={ossLink}
+                                >
+                                  Installation & auth docs
+                                </a>
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )}
                   </>
                 )}
 

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, lazy, Suspense, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, lazy, Suspense, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useStore, selectedAgent } from '@/store/store';
 import { startMockLoop, stopMockLoop } from '@/store/mockEvents';
@@ -16,6 +16,13 @@ import { AgentStrip } from '@/components/AgentStrip';
 import { AddAgentModal } from '@/components/AddAgentModal';
 import { MichaelBooting } from '@/components/MichaelBooting';
 import { OnboardingWizard } from '@/components/OnboardingWizard';
+import { OnboardingTutorial } from '@/components/OnboardingTutorial';
+import {
+  applyTutorialAction,
+  normalizeOnboardingTutorialState,
+  shouldAutoShowTutorial,
+  type TutorialAction
+} from '@shared/onboardingTutorial';
 import { markBootShellMounted, markReconciled, skipBootWait, useBootGate } from '@/store/bootGate';
 import { holdForRecords, releaseIfDoor } from '@/components/bootSplash';
 import { BootSplashGate } from '@/components/BootSplashGate';
@@ -172,6 +179,11 @@ export function App() {
   const sidebarWidth = useStore(s => s.sidebarWidth);
   const setSidebarWidth = useStore(s => s.setSidebarWidth);
   const ideOpen = useStore(s => s.ideOpen);
+  const tutorialOpen = useStore(s => s.tutorialOpen);
+  const setTutorialOpen = useStore(s => s.setTutorialOpen);
+  const onboardingTutorial = useStore(s => s.onboardingTutorial);
+  const setOnboardingTutorial = useStore(s => s.setOnboardingTutorial);
+  const tutorialAutoCheckedRef = useRef(false);
 
   const [config, setConfig] = useState<HarnessConfig | null>(null);
   // Whether the user has passed the launch-time hive picker this session. Starts
@@ -243,6 +255,7 @@ export function App() {
       // getConfig() already serves what listWebhooks() would.
       const withTriggers = c as HarnessConfig;
       useStore.getState().setWebhookTriggers(withTriggers.webhookTriggers ?? []);
+      setOnboardingTutorial(c.onboardingTutorial);
     });
     // Mirror BYOK OpenAI key presence (boolean only; the key never leaves main) so the
     // Realtime Michael voice toggle can gate on it. Lives in the secret broker, not
@@ -260,7 +273,8 @@ export function App() {
     // The avatar list is drawn from synchronously (painter, floor), so it is
     // re-mirrored on every write: a save in the editor repaints every portrait.
     useStore.getState().setAvatars(c.avatars ?? []);
-  }), []);
+    setOnboardingTutorial(c.onboardingTutorial);
+  }), [setOnboardingTutorial]);
 
   // The season (0.5.5): the config is the truth and design/season.ts keeps a
   // boot cache of it. Applied mid session: saving Theme in Settings dresses or
@@ -383,6 +397,36 @@ export function App() {
     useStore.getState().restoreFocusMode();
   }, [config?.onboardingComplete, agents]);
 
+  // Auto-open the interactive onboarding tutorial once on first launch after
+  // initial setup completes and the Swarm Office is open.
+  useEffect(() => {
+    if (!config?.onboardingComplete || !hiveOpened || tutorialAutoCheckedRef.current) return;
+    tutorialAutoCheckedRef.current = true;
+    if (shouldAutoShowTutorial(config.onboardingTutorial)) {
+      setTutorialOpen(true);
+    }
+  }, [config?.onboardingComplete, config?.onboardingTutorial, hiveOpened, setTutorialOpen]);
+
+  const dispatchTutorial = (action: TutorialAction, openAfter?: boolean): void => {
+    const next = applyTutorialAction(onboardingTutorial, action);
+    setOnboardingTutorial(next);
+    if (openAfter !== undefined) setTutorialOpen(openAfter);
+    void window.cth.updateConfig({ onboardingTutorial: next }).then((savedCfg) => {
+      setConfig(savedCfg);
+    }).catch(() => { /* keep optimistic renderer state */ });
+  };
+
+  useEffect(() => {
+    const onReplay = (): void => {
+      const next = applyTutorialAction(useStore.getState().onboardingTutorial, { type: 'replay' });
+      setOnboardingTutorial(next);
+      setTutorialOpen(true);
+      void window.cth.updateConfig({ onboardingTutorial: next }).catch(() => {});
+    };
+    window.addEventListener('cth:replay-tutorial', onReplay);
+    return () => window.removeEventListener('cth:replay-tutorial', onReplay);
+  }, [setOnboardingTutorial, setTutorialOpen]);
+
   // Track viewport width for splitter clamping
   useEffect(() => {
     const onResize = () => setVpWidth(window.innerWidth);
@@ -476,12 +520,24 @@ export function App() {
             (sidebar detail, god Command Center, fullscreen) carries it. */}
         <button
           className="cth-titlebar-nodrag cth-settings-btn cth-tip"
+          data-tutorial-target="settings-btn"
           onClick={() => window.dispatchEvent(new CustomEvent('cth:open-settings'))}
           data-tip="Settings"
           aria-label="Settings"
           style={TOP_BUTTON}
         >
           <GearGlyph />
+        </button>
+        <button
+          type="button"
+          className="cth-titlebar-nodrag cth-tip"
+          data-tutorial-replay-btn
+          onClick={() => dispatchTutorial({ type: 'replay' }, true)}
+          data-tip="Tutorial & Help"
+          aria-label="Replay onboarding tutorial"
+          style={{ ...TOP_BUTTON, fontFamily: 'var(--cth-font-figures)', fontSize: 13, fontWeight: 700 }}
+        >
+          ?
         </button>
         {/* Focus mode: the one keystroke way into the fullscreen terminal (Esc leaves it). */}
         <button
@@ -509,7 +565,7 @@ export function App() {
         padding: 16,
         gap: 0
       }}>
-        <div style={{ flex: 1, minHeight: 0, minWidth: 0, position: 'relative' }}>
+        <div data-tutorial-target="swarm-office" style={{ flex: 1, minHeight: 0, minWidth: 0, position: 'relative' }}>
           <Suspense fallback={<div style={{ width: '100%', height: '100%', background: 'var(--cth-cream-50)' }} />}>
             <OfficeFloor />
           </Suspense>
@@ -545,7 +601,7 @@ export function App() {
           viewportWidth={vpWidth}
         />
 
-        <div style={{
+        <div data-tutorial-target="sidebar-panel" style={{
           width: sidebarWidth, flexShrink: 0,
           minHeight: 0, display: 'flex', flexDirection: 'column'
         }}>
@@ -645,6 +701,21 @@ export function App() {
 
       {/* 0.5.3, B21: the New Floor picker; the ask comes from the app menu. */}
       {newFloorOpen && <NewFloorPicker config={config} onClose={() => setNewFloorOpen(false)} />}
+
+      <OnboardingTutorial
+        open={tutorialOpen}
+        stepIndex={normalizeOnboardingTutorialState(onboardingTutorial).lastStep}
+        dontShowAgain={normalizeOnboardingTutorialState(onboardingTutorial).dontShowAgain}
+        onNext={() => dispatchTutorial({ type: 'next' })}
+        onBack={() => dispatchTutorial({ type: 'back' })}
+        onGoToStep={(step) => dispatchTutorial({ type: 'goTo', step })}
+        onSkip={() => dispatchTutorial({ type: 'skip' }, false)}
+        onFinish={() => dispatchTutorial({ type: 'finish' }, false)}
+        onClose={() => dispatchTutorial({ type: 'close', dontShowAgain: true }, false)}
+        onToggleDontShowAgain={(value) => dispatchTutorial({ type: 'setDontShowAgain', value })}
+        onOpenAddAgent={() => setAddAgentOpen(true)}
+        onOpenSettings={() => window.dispatchEvent(new CustomEvent('cth:open-settings'))}
+      />
     </div>
   );
 }

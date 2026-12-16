@@ -2,6 +2,7 @@ import type { IntegrationActivityItem, IntegrationActivityKey } from '../shared/
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { AttachWant } from '../shared/attachDialog';
 import type { AgentProvider } from '../shared/agentProvider';
+import type { OnboardingTutorialState } from '../shared/onboardingTutorial';
 import type { SubmitResult } from '../shared/providerAutomation';
 import type { CliMissingState } from '../shared/cliMissing';
 import type { CliSetupState } from '../shared/cliSetup';
@@ -15,6 +16,7 @@ export type { IntegrationRecord, IntegrationTemplate } from '../shared/integrati
 import type { UpdateStatus } from '../shared/updateState';
 export type { UpdateStatus } from '../shared/updateState';
 import type { ToolStatus } from '../shared/toolCatalog';
+import type { ProviderCliProbe } from '../shared/cliProbe';
 import type { WorktreeDeleteRefusal, WorktreeRow, WorktreeWork } from '../shared/worktreeList';
 export type { ToolStatus } from '../shared/toolCatalog';
 import type { HeroPayload } from '../shared/heroPayload';
@@ -291,6 +293,7 @@ export interface CircuitBreakerConfig {
 
 export interface HarnessConfig {
   onboardingComplete: boolean;
+  onboardingTutorial?: OnboardingTutorialState;
   /** Onboarding audience ('technical' | 'non-technical'); drives onboarding copy.
    *  Mirrors src/main/config.ts. */
   audience?: 'technical' | 'non-technical';
@@ -1177,6 +1180,8 @@ const api = {
   /** Which external tools (uv, mempalace, git, each agent engine) are actually
    *  present on this machine, with a platform-resolved install command each. */
   toolsStatus: (): Promise<ToolStatus[]> => ipcRenderer.invoke('tools:status'),
+  probeProviderCli: (provider: AgentProvider | string, command?: string): Promise<ProviderCliProbe> =>
+    ipcRenderer.invoke('cli:probeProvider', provider, command),
   /** Settings hero payload — plan + sponsor, fetched from the repo and cached. */
   heroPayload: (force?: boolean): Promise<{ hero: HeroPayload; fetchedAt: number; stale: boolean }> =>
     ipcRenderer.invoke('hero:payload', force),

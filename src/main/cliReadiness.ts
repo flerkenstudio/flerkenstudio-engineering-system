@@ -109,7 +109,10 @@ export function checkSignedIn(
     const done = (s: SignInState) => { if (!settled) { settled = true; resolve(s); } };
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn(binPath, args, { cwd, env: env as NodeJS.ProcessEnv, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      const isWinBatch = process.platform === 'win32' && /\.(cmd|bat)$/i.test(binPath);
+      const spawnCmd = isWinBatch ? 'cmd.exe' : binPath;
+      const spawnArgs = isWinBatch ? ['/d', '/s', '/c', binPath, ...args] : args;
+      child = spawn(spawnCmd, spawnArgs, { cwd, env: env as NodeJS.ProcessEnv, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, shell: false });
     } catch { done('unknown'); return; }
     let stdout = '';
     let stderr = '';

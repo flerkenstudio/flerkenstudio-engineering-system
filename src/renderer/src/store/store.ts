@@ -24,6 +24,11 @@ import { appendBoundedGuardEvent, type FaesGuardBlockedEvent } from '@shared/fae
 import { refocusAfterRemoval, focusOnLoad, restoreFocus } from './focusMode';
 import { chooseRosterSource } from './rosterSource';
 import { ownerOfPath } from '@/ide/ownerOfPath';
+import {
+  DEFAULT_ONBOARDING_TUTORIAL_STATE,
+  normalizeOnboardingTutorialState,
+  type OnboardingTutorialState
+} from '@shared/onboardingTutorial';
 
 
 export type ToolKind =
@@ -376,6 +381,11 @@ interface State {
    *  `custom:<id>` character without importing the store. */
   avatars: CustomAvatar[];
   setAvatars: (list: CustomAvatar[]) => void;
+  /** Mirror of config.onboardingTutorial so contextual tips and the tutorial stay synced. */
+  onboardingTutorial: OnboardingTutorialState;
+  setOnboardingTutorial: (state: unknown) => void;
+  tutorialOpen: boolean;
+  setTutorialOpen: (open: boolean) => void;
   /** Mirror of config.webhookTriggers — the inbound HTTP endpoints. Webhooks are
    *  editable from BOTH Settings → Connections and the Triggers tab, so neither
    *  surface keeps its own copy: both render off this list and both call the
@@ -1142,6 +1152,10 @@ export const useStore = create<State>((set, get) => ({
   setHasOpenAiKey: (has) => set({ hasOpenAiKey: has }),
   avatars: [],
   setAvatars: (list) => set({ avatars: [...setCustomAvatars(list)] }),
+  onboardingTutorial: { ...DEFAULT_ONBOARDING_TUTORIAL_STATE, dismissedTips: [] },
+  setOnboardingTutorial: (state) => set({ onboardingTutorial: normalizeOnboardingTutorialState(state) }),
+  tutorialOpen: false,
+  setTutorialOpen: (open) => set({ tutorialOpen: open }),
   webhookTriggers: [],
   setWebhookTriggers: (list) => set({ webhookTriggers: list }),
   enqueueMessage: (agentId, text, meta) =>

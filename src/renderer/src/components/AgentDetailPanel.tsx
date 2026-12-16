@@ -21,6 +21,7 @@ import { Icon } from './Icon';
 import { AgentNameEditor } from './AgentNameEditor';
 import { useStore, type Agent } from '@/store/store';
 import { usePtyParser } from '@/hooks/usePtyParser';
+import { ContextualTip } from './ContextualTip';
 
 export interface AgentDetailPanelProps {
   agent: Agent;
@@ -251,6 +252,7 @@ export function AgentDetailPanel({ agent }: AgentDetailPanelProps) {
               </EmptyTab>
             ) : (
             <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+              <ContextualTip tipId="terminal" />
               <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
                 <PtyTerminalView
                   key={terminalInstanceKey(agent.ptyId, agent.terminalGeneration)}

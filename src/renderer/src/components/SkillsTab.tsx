@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { skillInstallError } from './skillInstallError';
 import { PixelButton } from './PixelButton';
 import type { LocalSkill, CatalogSkill } from '../../../preload';
+import { ContextualTip } from './ContextualTip';
 
 type Mode = 'installed' | 'browse';
 type SourceFilter = 'all' | 'faes' | 'bundled' | 'user' | 'project';
@@ -249,6 +250,10 @@ export function SkillsTab({ agentCwd }: { agentCwd?: string }) {
           onClick={() => (mode === 'installed' ? void loadLocal() : void loadCatalog(true))}
           disabled={busy}
         >{busy ? t('skillsTab.loading') : t('skillsTab.refresh')}</PixelButton>
+      </div>
+
+      <div style={{ padding: '6px 10px 0' }}>
+        <ContextualTip tipId="skills" />
       </div>
 
       {/* Body */}

@@ -32,6 +32,8 @@ import { editFor, keyTask, keyTaskId, type KeyBroker } from './settings/provider
 import { RealtimeDevicePicker } from '@/realtime/DevicePicker';
 import { McpDefaultsSettings } from './McpDefaultsSettings';
 import { AgentMcpGrants } from './AgentMcpGrants';
+import { ContextualTip } from './ContextualTip';
+import { applyTutorialAction } from '@shared/onboardingTutorial';
 
 export interface SettingsModalProps {
   config: HarnessConfig;
@@ -628,6 +630,52 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                   {/* GENERAL */}
                   {activeSection === 'General' && (
                     <>
+                      <ContextualTip tipId="settings" tutorialState={config.onboardingTutorial} />
+
+                      {/* Help & Onboarding Tutorial */}
+                      <div>
+                        <div style={sectionHead}>
+                          {t('settings.general.tutorialTitle', 'Help & Onboarding')}
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                            <span style={{ fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-900)' }}>
+                              {t('settings.general.replayTutorialLabel', 'Interactive onboarding tutorial')}
+                            </span>
+                            <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
+                              {t('settings.general.replayTutorialDesc', 'Walk through Swarm Office, providers, agents, monitoring, and FAES guardrails.')}
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', gap: 8 }}>
+                            <PixelButton
+                              variant="secondary"
+                              size="sm"
+                              dataAttrs={{ 'data-settings-reset-tips': 'true' }}
+                              onClick={() => {
+                                const next = applyTutorialAction(config.onboardingTutorial, { type: 'resetTips' });
+                                useStore.getState().setOnboardingTutorial(next);
+                                void window.cth.updateConfig({ onboardingTutorial: next });
+                              }}
+                            >
+                              {t('settings.general.resetTips', 'Reset tips')}
+                            </PixelButton>
+                            <PixelButton
+                              variant="primary"
+                              size="sm"
+                              dataAttrs={{ 'data-settings-replay-tutorial': 'true' }}
+                              onClick={() => {
+                                onClose();
+                                window.dispatchEvent(new CustomEvent('cth:replay-tutorial'));
+                              }}
+                            >
+                              {t('settings.general.replayTutorial', 'Replay tutorial')}
+                            </PixelButton>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div style={{ height: 1, background: 'var(--cth-ink-300)' }} />
+
                       {/* Updates — first among the settings proper, because "am I
                           on the latest?" is the question people open Settings to
                           answer, and the toolbar chip says nothing at all when

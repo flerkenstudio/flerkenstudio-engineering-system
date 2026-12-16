@@ -15,6 +15,7 @@ import type {
   WebhookTrigger
 } from '@shared/triggers';
 import type { TaskHygieneConfig } from '@shared/taskHygiene';
+import type { OnboardingTutorialState } from '@shared/onboardingTutorial';
 import type { SlackMode, SlackTriage } from '@shared/slackMode';
 import { modelLabel } from '@shared/engine';
 import modelCatalog from '@shared/modelCatalog.json';
@@ -61,6 +62,7 @@ export interface KnowledgeGraphConfig {
 
 export interface HarnessConfig {
   onboardingComplete: boolean;
+  onboardingTutorial?: OnboardingTutorialState;
   /** Self-identified audience from the first onboarding screen ('technical' vs
    *  'non-technical') — drives the copy register across onboarding. Mirrors
    *  src/main/config.ts. */

@@ -19,7 +19,7 @@ import { draftForTest } from '../core/integrationTest';
 import { setGitPrivateRoot } from '../core/gitSafe';
 import { writeFleet } from '../core/fleet';
 import { createElectronHost } from './electronHost';
-import { installWindowHealth, installProcessHealth, logQuitPromptDecision } from './rendererHealth';
+import { installWindowHealth, installProcessHealth, logHealthEvent, logQuitPromptDecision } from './rendererHealth';
 import { AgentLedger, sweepStaleAgents, takePreviousLedger } from './staleAgents';
 import { CodexDaemons } from './codexDaemons';
 import { resolveCommand as resolveCliCommand, isSafeCommandName, shellPathGeneration, shellPathReady } from './shellEnv';
@@ -27,6 +27,7 @@ import { initUpdateNotice } from './updater';
 import { RealtimeFloorWatcher } from './realtimeFloorWatcher';
 import { readConfig, writeConfig, setAgentMcp, setAgentSkillOff, setAgentCodexMemory, saveAvatar, deleteAvatar, resetConfig, onConfigWritten, configFileStamp, ensureHarnessHome, ensureClaudePermissionsAccepted, configIntegrityIssues, configDamagedPath, setGraphicsMode, allowCodexLayerFolders, withdrawCodexLayerFolder, modelForRole, HEARTBEAT_MISSION, COMPACT_MAINTENANCE_MISSION, type HarnessConfig, type ScheduledMission, pruneRecentHivesOnDisk } from './config';
 import { asAttachWant, attachDialogOptions, attachName } from '../shared/attachDialog';
+import { normalizeOnboardingTutorialState } from '../shared/onboardingTutorial';
 import { listDir, readFileText, readFileBinary, writeFileText, statAbs, expandTilde, folderState, searchInRoot, makeDirIn, createFileIn, renameIn, safeResolve, type SearchOptions } from './fs';
 import { canonicalizeExisting, canonicalizePending, isDeviceNamespacePath, isSameOrInsideCanonical, isUncPath, normalizeForCompare } from '../core/canonicalPath';
 import { PathAuthorizer, validateIpcSender } from './pathAuth';
@@ -53,7 +54,7 @@ import { fanOutHookSink } from './hookSink';
 import { chooseHookTransport, claudeVersionOnce, httpHookAllowlistReason, type HookTransport } from './hookTransport';
 import { removeTreeFully } from './removeTree';
 import { PtySubmitter, TerminalProbes, nextNudgeAction, type NudgeState, type SubmitSource } from './ptySubmit';
-import { initialWindowVisibility, nextWindowVisibility, windowHidden, type WindowVisibility, type WindowVisibilityEvent } from './windowVisibility';
+import { attachWindowShowGuard, initialWindowVisibility, nextWindowVisibility, windowHidden, type WindowVisibility, type WindowVisibilityEvent } from './windowVisibility';
 import { acquireFloorAtBoot, openFloorPicker, registerFloorIpc, setFloorSpawner, type FloorGateDeps } from './floorGate';
 import { parseFloorArgs, floorDataDirFor, floorSpawnPlan, floorSpawnEnv, seedFloorConfig } from './floorArgs';
 import { setSharedDataDir, sharedDataDir, isFloorProcess } from './sharedData';
@@ -174,6 +175,7 @@ import { buildLoginScript, buildManualSetupScript } from './cliInstall';
 import { installerTail, type CliMissingState } from '../shared/cliMissing';
 import { installEndStillWanted, loginCommandLine, offerSignInAfterExit, providerLoginArgs, setupCanGoManual, setupCanStart, setupCanStartAnyway, type CliSetupState } from '../shared/cliSetup';
 import { checkSignedIn, hasSignInCheck } from './cliReadiness';
+import { probeProviderCli } from './cliProbe';
 import { CliLoginWatcher, WORK_EVENTS } from './cliLoginWatcher';
 import { loginLinkToOpen, type LoginEvent } from '../shared/cliLogin';
 import { isFloorState, type FloorState } from '../shared/hivePicker';
@@ -4377,7 +4379,11 @@ function createWindow(opts: { floor?: boolean } = {}): BrowserWindow {
   }
 
 
-  win.once('ready-to-show', () => win.show());
+  attachWindowShowGuard(win, {
+    label: isFloor ? 'floor' : 'primary',
+    logEvent: logHealthEvent,
+    shouldSkipShow: () => allowQuit
+  });
 
   // A link that opens a new window (target=_blank, which the markdown renderer emits) goes to the
   // person's browser and never becomes a window of this app: navigationGuard.ts, on every contents.
@@ -5451,6 +5457,9 @@ function updateLocalConfig(patch: Partial<HarnessConfig>): HarnessConfig {
   if ('seasonalTheme' in patch) {
     patch.seasonalTheme = patch.seasonalTheme === 'halloween' || patch.seasonalTheme === 'none' ? patch.seasonalTheme : undefined;
   }
+  if (patch && 'onboardingTutorial' in patch && patch.onboardingTutorial !== undefined) {
+    patch.onboardingTutorial = normalizeOnboardingTutorialState(patch.onboardingTutorial);
+  }
   const next = writeConfig(patch);
   // Live opt-in/out from Settings → Privacy (TELEMETRY.md).
   if (typeof patch?.telemetryEnabled === 'boolean') analytics.setEnabled(patch.telemetryEnabled);
@@ -5912,6 +5921,11 @@ ipcMain.handle('hive:agentDirectory', () => {
 });
 
 ipcMain.handle('tools:status', () => readToolsStatus(memory));
+ipcMain.handle('cli:probeProvider', (evt, provider: unknown, command?: unknown) => {
+  const sender = checkTrustedIpcSender(evt);
+  if (!sender.ok) throw new Error(sender.error);
+  return probeProviderCli(provider, typeof command === 'string' ? command : undefined);
+});
 ipcMain.handle('skills:local', (_evt, cwd: unknown): LocalSkill[] => {
   const cfg = readConfig();
   const cwds = [...(typeof cwd === 'string' && cwd ? [cwd] : []), ...(cfg.registeredRepos ?? [])];

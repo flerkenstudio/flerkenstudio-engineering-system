@@ -8,6 +8,7 @@ import { useRtl } from '@/i18n/useDirection';
 import { openQuestion as openAsk, waitsOnHuman as waitsOnHumanShared } from '@shared/humanAsk';
 import { PixelButton } from './PixelButton';
 import { PixelPanel } from './PixelPanel';
+import { ContextualTip } from './ContextualTip';
 
 /** A card on the task kanban. Mirrors HiveTask in the main/preload process —
  *  re-declared locally so the renderer doesn't reach into the preload package
@@ -248,6 +249,10 @@ export function TasksKanban() {
         <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--cth-ink-300)' }}>
           {t('kanban.newWorkHint')}
         </span>
+      </div>
+
+      <div style={{ padding: '6px 10px 0' }}>
+        <ContextualTip tipId="task-queue" />
       </div>
 
       {/* Columns */}

@@ -139,6 +139,7 @@ export function AgentStrip({ config }: AgentStripProps) {
         size="lg"
         style={{ alignSelf: 'center', flexShrink: 0 }}
         onClick={() => setAddAgentOpen(true)}
+        dataAttrs={{ 'data-tutorial-target': 'add-agent-btn' }}
       >
         <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', whiteSpace: 'nowrap' }}>
           <Icon name="plus" /> {t('agentStrip.addAgent')}

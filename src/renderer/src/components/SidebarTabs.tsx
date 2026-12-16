@@ -23,7 +23,9 @@ export interface SidebarTabsProps {
 export function SidebarTabs({ current, accent, onChange }: SidebarTabsProps) {
   const { t } = useTranslation();
   return (
-    <div style={{
+    <div
+      data-tutorial-target="sidebar-tabs"
+      style={{
       display: 'flex',
       gap: 0,
       background: 'var(--cth-cream-200)',

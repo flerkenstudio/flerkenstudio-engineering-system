@@ -21,6 +21,7 @@ import { attachWants, type AttachWant } from '@shared/attachDialog';
 import { SeasonCorner } from './season/SeasonCorner';
 import { Ignite } from './season/Kit';
 import { notePersonSent } from './season/seasonEvents';
+import { ContextualTip } from './ContextualTip';
 
 const EMPTY_QUEUE: QueuedMessage[] = [];
 
@@ -209,6 +210,7 @@ export function MessageQueueComposer({ agent }: MessageQueueComposerProps) {
         padding: 8,
         boxShadow: dragOver ? 'inset 0 0 0 2px var(--cth-lilac)' : undefined
       }}>
+      <ContextualTip tipId="message-agent" />
       <SeasonCorner agent={agent} crowded={queue.length > 0} />
       {dragOver && (
         <span style={{

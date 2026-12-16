@@ -34,6 +34,7 @@ import {
   type WebhookTrigger
 } from '../shared/triggers';
 import { sanitizeSwitchClear } from '../shared/switchClear';
+import { normalizeOnboardingTutorialState, type OnboardingTutorialState } from '../shared/onboardingTutorial';
 
 /** A recurring auto-dispatched mission fired on an interval by the scheduler. */
 export interface ScheduledMission {
@@ -184,6 +185,8 @@ export interface KnowledgeGraphConfig {
 export interface HarnessConfig {
   /** Has the user completed the first-run onboarding? */
   onboardingComplete: boolean;
+  /** Interactive first-time user onboarding tutorial state & dismissed contextual tips. */
+  onboardingTutorial?: OnboardingTutorialState;
   /** Self-identified audience picked on the first onboarding screen. Drives the
    *  copy register everywhere onboarding explains itself: 'technical' shows CLI /
    *  flag lingo, 'non-technical' explains each concept in plain language. Unset =
@@ -909,6 +912,9 @@ function readWhole(): HarnessConfig {
     const cfg = withResponseStyleDefault(
       normalizeStoredHomes(migrateOpus55Default(migrateTempsOnV053(migrateTriggersV1(migrateCompactBarV056(withTriggerDefaults({ ...DEFAULTS, ...parsed }))))))
     );
+    if (cfg.onboardingTutorial !== undefined) {
+      cfg.onboardingTutorial = normalizeOnboardingTutorialState(cfg.onboardingTutorial);
+    }
     // A migration above may have saved the file, which changes its identity:
     // keep the result against the identity AFTER, or the next read misses once.
     try { const st = statSync(p); id = { ino: st.ino, size: st.size, mtimeMs: st.mtimeMs }; } catch { id = null; }
@@ -1059,6 +1065,9 @@ export function writeConfig(patch: Partial<HarnessConfig>): HarnessConfig {
   // The sidebar order is a list of ids the renderer wrote: unique, trimmed, bounded.
   if (patch.agentOrder !== undefined) next.agentOrder = normalizeAgentOrder(patch.agentOrder);
   if (patch.projectOrder !== undefined) next.projectOrder = normalizeAgentOrder(patch.projectOrder);
+  if (patch.onboardingTutorial !== undefined) {
+    next.onboardingTutorial = normalizeOnboardingTutorialState(patch.onboardingTutorial);
+  }
   return saved(next);
 }
 

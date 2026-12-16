@@ -259,7 +259,7 @@ export function isSafeCommandName(command: string): boolean {
 
 interface WindowsFallbackLocation {
   commands: readonly string[];
-  root: 'LOCALAPPDATA';
+  root: 'LOCALAPPDATA' | 'USERPROFILE';
   segments: readonly string[];
 }
 
@@ -271,6 +271,26 @@ const WINDOWS_FALLBACK_LOCATIONS: readonly WindowsFallbackLocation[] = [
     commands: ['agy'],
     root: 'LOCALAPPDATA',
     segments: ['agy', 'bin', 'agy.exe']
+  },
+  {
+    commands: ['kimi'],
+    root: 'USERPROFILE',
+    segments: ['.kimi-code', 'bin', 'kimi.exe']
+  },
+  {
+    commands: ['grok'],
+    root: 'USERPROFILE',
+    segments: ['.grok', 'bin', 'grok.exe']
+  },
+  {
+    commands: ['cursor-agent'],
+    root: 'USERPROFILE',
+    segments: ['.local', 'bin', 'cursor-agent.cmd']
+  },
+  {
+    commands: ['cursor-agent'],
+    root: 'USERPROFILE',
+    segments: ['.local', 'bin', 'cursor-agent.exe']
   }
 ];
 
