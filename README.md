@@ -1,183 +1,160 @@
-<div align="center">
+# FlerkenStudio Engineering System (FAES) v4
 
-<img src="./docs/media/og-landing.png" alt="Munder Difflin: coolest app to use agents. Run an office of AI agents on subscriptions you already pay for." width="900">
+**Version:** 4.0.0 (Desktop App `0.6.0`)
 
-# FlerkenStudio (FAES v4.0.0 · App v0.6.0)
+**License:** MIT (source code; see [LICENSE](./LICENSE) and [LICENSE-ASSETS](./LICENSE-ASSETS))
 
-### Coolest app to use agents — powered by FlerkenStudio Engineering System (FAES v4)
+**Repository:** [flerkenstudio/flerkenstudio-engineering-system](https://github.com/flerkenstudio/flerkenstudio-engineering-system)
 
-Use the subscriptions you already pay for to run an office of AI agents on your own computer.<br>
-Built on the **Munder Difflin Classic** desktop runtime (MIT licensed) with integrated FAES v4 security, 46 skills (29 FAES + 17 Munder Difflin), Swarm Office synchronization, opt-in Secret Guard, and opt-in Verification Ledger.
+FlerkenStudio Engineering System (FAES) v4 combines the **FAES Engineering System** (skills, security guardrails, verification ledger, and engineering policies) with the **Munder Difflin Classic** desktop runtime to run a coordinated Swarm Office of local AI coding agents on your own machine using the CLI subscriptions you already pay for.
 
-> **FlerkenStudio FAES v4 Documentation:** [Installation Guide](./docs/FAES-V4-INSTALLATION-GUIDE.md) · [User Guide](./docs/FAES-V4-USER-GUIDE.md) · [Upgrade Guide](./docs/FAES-V4-UPGRADE-GUIDE.md) · [Security Summary](./docs/FAES-V4-SECURITY-SUMMARY.md) · [Platform Compatibility](./docs/FAES-V4-PLATFORM-COMPATIBILITY.md) · [Release Manifest](./docs/FAES-V4-RELEASE-MANIFEST.md) · [v4.1 Changelog](./docs/FAES-V4.1-CHANGELOG.md)
+---
 
-<p>
-  <a href="./LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-F4D35E.svg?style=flat-square&labelColor=6E1423"></a>
-  <a href="./CHANGELOG.md"><img alt="Version: 0.6.0" src="https://img.shields.io/badge/version-0.6.0-F4D35E.svg?style=flat-square&labelColor=6E1423"></a>
-  <img alt="Platform: macOS | Windows | Linux" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-F4F1EA.svg?style=flat-square&labelColor=6E1423">
-  <a href="./CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-F4D35E.svg?style=flat-square&labelColor=6E1423"></a>
-  <a href="https://discord.gg/SEDzP5ZPk5"><img alt="Discord" src="https://img.shields.io/badge/Discord-join%20the%20office-F4D35E.svg?style=flat-square&labelColor=6E1423"></a>
-</p>
+## Contents
 
-</div>
+- [What FAES v4 Provides](#what-faes-v4-provides)
+- [Supported CLI Engines](#supported-cli-engines)
+- [How the Swarm Office Works](#how-the-swarm-office-works)
+- [Build from Source](#build-from-source)
+- [Verification & Release](#verification--release)
+- [Documentation](#documentation)
+- [Attribution and Credits](#attribution-and-credits)
+- [License](#license)
 
-<img src="./docs/screenshots/classic/floor.png" alt="The office floor: Michael, the orchestrator, and a team of agents at their desks" width="1240">
+---
 
-## What it is
+## What FAES v4 Provides
 
-Munder Difflin is a desktop app that runs a team of AI agents as an office you can watch. You hire
-agents, give each one a role, a face and a model, and hand them work in plain words: research,
-writing, analysis, planning, support, operations, and code too. They plan it, do it and report back.
+### Desktop Swarm Office & Runtime
+- **Visual Swarm Office:** Watch your orchestrator and hired agents work at their desks (`Pixi.js`), switch agents from the bottom strip, or open Focus Mode.
+- **Interactive Onboarding:** Built-in 6-step walkthrough and dismissible contextual tips for first-time users.
+- **Per-Agent Inspection:** Dedicated **Terminal** (`node-pty` + `xterm.js`), **History**, **Git**, **Messages**, and **Traces** tabs, plus a built-in **IDE** (`CodeMirror` / `Monaco Editor`).
+- **Command Center & Task Queue:** Kanban board (`Todo`, `Doing`, `Blocked`, `Done`), `MessageQueueComposer`, triggers/schedules, shared memory, and `Ask me` human-in-the-loop prompts.
 
-- **Your subscriptions.** Each agent runs the real CLI you already use, signed in with your own plan.
-  We do not sell model access.
-- **Your computer.** Agents, memory and tasks are plain files in a folder you choose. Open them,
-  back them up or delete them.
-- **One person to talk to.** Michael, the orchestrator, takes your request and hands each piece to
-  the right agent.
+### Skills & Guardrails
+- **46 Bundled Skills:** **29 canonical FAES skills** (core engineering, design/WCAG 2.2 accessibility, security, and verified engineering) + **17 Munder Difflin skills**, inspectable in the **Skills** tab with provenance tracking (`faes`, `bundled`, `user`, `project`).
+- **Opt-In Secret Guard (`faesSecretGuard`):** Staged `git commit` secret scanner (`faes-secret-guard.mjs`) wired into `PreToolUse` hooks with output redaction and fail-closed behavior (disabled by default).
+- **Opt-In Verification Ledger (`faesVerificationLedger`):** Manual verification runner (`verify-ledger.py`) integrated into the **Git** tab (disabled by default).
+- **Security-First IPC:** Chromium renderer sandbox, `contextIsolation: true`, `nodeIntegration: false`, trusted IPC sender validation, 5-scope `PathAuthorizer`, and `DialogGrantStore` ownership checks.
 
-This repository is **Munder Difflin Classic**, MIT licensed. Releases ship as source code: you build
-the app yourself (it takes a few minutes, see [Build from source](#build-from-source)).
+---
 
-## Engines
+## Supported CLI Engines
 
-Twelve engines work side by side in one office, plus any command of your own. Each agent picks its
-own, so one office can mix them.
+Run up to 12 coding CLI engines side by side in one office, plus any custom command:
 
-<p>
-  <a href="https://docs.claude.com/en/docs/claude-code"><kbd>Claude Code</kbd></a>
-  <a href="https://github.com/openai/codex"><kbd>Codex</kbd></a>
-  <a href="https://github.com/google-gemini/gemini-cli"><kbd>Gemini CLI</kbd></a>
-  <a href="https://antigravity.google/docs/cli-overview"><kbd>Antigravity</kbd></a>
-  <a href="https://x.ai/cli"><kbd>Grok</kbd></a>
-  <a href="https://www.kimi.com/code"><kbd>Kimi Code</kbd></a>
-  <a href="https://github.com/QwenLM/qwen-code"><kbd>Qwen</kbd></a>
-  <a href="https://opencode.ai/docs"><kbd>OpenCode</kbd></a>
-  <a href="https://github.com/charmbracelet/crush"><kbd>Crush</kbd></a>
-  <a href="https://pi.dev/docs/latest"><kbd>Pi</kbd></a>
-  <a href="https://docs.github.com/copilot/concepts/agents/about-copilot-cli"><kbd>GitHub Copilot</kbd></a>
-  <a href="https://cursor.com/docs/cli/install"><kbd>Cursor</kbd></a>
-  <kbd>+ any custom command</kbd>
-</p>
+- [Claude Code](https://docs.claude.com/en/docs/claude-code)
+- [Codex](https://github.com/openai/codex)
+- [Gemini CLI](https://github.com/google-gemini/gemini-cli)
+- [Antigravity](https://antigravity.google/docs/cli-overview)
+- [Grok](https://x.ai/cli)
+- [Kimi Code](https://www.kimi.com/code)
+- [Qwen](https://github.com/QwenLM/qwen-code)
+- [OpenCode](https://opencode.ai/docs)
+- [Crush](https://github.com/charmbracelet/crush)
+- [Pi](https://pi.dev/docs/latest)
+- [GitHub Copilot](https://docs.github.com/copilot/concepts/agents/about-copilot-cli)
+- [Cursor](https://cursor.com/docs/cli/install)
+- `+ any custom command`
 
-API keys and local models (Ollama, LM Studio, vLLM) go in **Settings → Agents & Models**. A missing CLI
-shows as a card in the agent's terminal: **Install** runs the installer, you sign in inside the app,
-and the agent starts.
+Each agent runs your locally installed, user-authenticated CLI in its own PTY and workspace (with optional Git worktree isolation).
 
-## How the office works
+---
 
-```
-  you ──►  Michael (orchestrator)  ──► assigns · routes · asks you only when it matters
-                    │
-        ┌───────────┼───────────┐
-        ▼           ▼           ▼
-     agent A ◄──► agent B ◄──► agent C      each: a real CLI process + memory + mailbox
-        └───────────┴───────────┘
-   shared hive: memory · mailboxes · task board · event log   (plain files, local git)
+## How the Swarm Office Works
+
+```text
+  you ──►  Orchestrator  ──► assigns · routes · asks you only when it matters
+                │
+       ┌────────┼────────┐
+       ▼        ▼        ▼
+    agent A ◄► agent B ◄► agent C    each: a real CLI process + memory + mailbox
+       └────────┴────────┘
+   shared hive: memory · mailboxes · task board · event log  (plain files, local git)
 ```
 
-1. **Every agent is a real terminal process** (`node-pty`, shown with xterm.js) with its own
-   folder, memory and mailbox, and a character at a desk on the floor.
-2. **Agents talk through the hive**, a local git repository of plain files. An agent writes to its
-   `outbox/`, the app delivers to the recipient's `inbox/`, and only the app commits.
-3. **Michael runs the floor.** He handles routine requests himself and puts anything that needs you
-   (spend, deletions, a change of scope) in **Ask me**.
-4. **Guard rails.** A circuit breaker watches every agent for loops, error storms and runaway spend,
-   and you can set a token cap for each agent.
+1. **Real terminal processes:** Every agent runs in its own PTY with a dedicated workspace, memory, and mailbox.
+2. **File-backed Hive:** Agents communicate via `outbox/` → `inbox/` delivery inside a local Git-backed hive folder.
+3. **Guard rails:** Circuit breakers monitor for tool loops, error storms, and token velocity, alongside optional token caps and FAES Secret Guard.
 
-The full design is in [`HIVE.md`](./HIVE.md), [`SPEC.md`](./SPEC.md) and
-[`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md).
+For full architectural details, see [`HIVE.md`](./HIVE.md), [`SPEC.md`](./SPEC.md), and [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md).
 
-## What's in the box
+---
 
-| | |
-|---|---|
-| <img src="./docs/screenshots/classic/focus-mode.png" alt="Focus mode: one agent's live terminal fills the window" width="100%"> | <img src="./docs/screenshots/classic/agents.png" alt="The monitor tab: each agent's state, tokens, context, engine and model" width="100%"> |
-| **Focus mode.** One agent fills the window: its live terminal, a note box to steer it, and stop after this step. | **Every agent at a glance.** The monitor tab shows each agent's state, tokens and context, and lets you switch its model and restart it. |
-| <img src="./docs/screenshots/classic/terminal.png" alt="The Researcher's Claude Code terminal, checking a pricing page" width="100%"> | <img src="./docs/screenshots/classic/messages.png" alt="The Researcher's messages tab: a thread from Michael with a reply box" width="100%"> |
-| **Real terminals.** Each agent is the real CLI in its own terminal. Here the Researcher checks a vendor's pricing page. | **Messages.** Michael hands work over in threads. Read them and reply from the agent's messages tab. |
-| <img src="./docs/screenshots/classic/command-center.png" alt="The task board: to do, doing, blocked and done" width="100%"> | <img src="./docs/screenshots/classic/memory.png" alt="The memory tab: text search, semantic search and an agent's memory file" width="100%"> |
-| **Kanban board.** Tasks move through to do, doing, blocked and done, each with its owner. | **Shared memory.** Search what the whole office knows, by exact text or by meaning, and open any agent's memory file. |
-| <img src="./docs/screenshots/classic/triggers.png" alt="The triggers tab: a weekday schedule for the Researcher and a webhook" width="100%"> | <img src="./docs/screenshots/classic/add-agent.png" alt="The Add agent dialog: every engine and model" width="100%"> |
-| **Triggers.** Schedules run a prompt on a clock. Webhooks let an outside system post work in. | **Hire in a few clicks.** Pick each agent's engine and model, or start from a briefing template. |
-| <img src="./docs/screenshots/classic/settings-engines.png" alt="Settings, Prerequisites: each agent engine and whether it is ready" width="100%"> | <img src="./docs/screenshots/classic/configuration.png" alt="Settings, Agents and Models: local endpoints and default models" width="100%"> |
-| **Prerequisites.** Each engine, and whether it is installed and signed in. | **Agents & Models.** Local endpoints and default models for the engines that bring their own, such as OpenCode on Ollama. |
-| <img src="./docs/screenshots/classic/configuration-keys.png" alt="Settings, Integrations, AI providers: API keys, none set" width="100%"> | <img src="./docs/screenshots/classic/budgets.png" alt="Settings, Autonomy and Budgets: ask first, who may hire, circuit breaker" width="100%"> |
-| **Keys.** API keys are stored encrypted and never shown again. Agents read them when they start. | **Autonomy & Budgets.** Ask first or run alone, who may hire, and a circuit breaker for runaway agents and spend. |
+## Build from Source
 
-- **Slack.** Send work from a thread and the answer comes back in the same thread.
-- **Keys and integrations.** Save a key once in Settings and give it to the agents that need it.
-- **MCP servers and skills.** Add tools to an agent from the catalog or by hand.
-- **Files, editor and git.** Browse and edit each agent's folder, and see its history.
-
-## Build from source
-
-You need:
-
-- macOS 12+, Windows 10/11 or a modern Linux desktop
-- **Node 22** (Node 20 works too; Node 26 cannot run the native rebuild). `nvm use` reads `.nvmrc`.
-- A C/C++ toolchain for `node-pty`: `xcode-select --install` on macOS, Build Tools on Windows
-- At least one engine CLI from the list above, signed in
+Prerequisites:
+- Windows 10/11 x64, macOS 12+, or modern Linux desktop
+- **Node.js 22** (Node 20 supported; see [`.nvmrc`](./.nvmrc))
+- C/C++ build toolchain for `node-pty` (VS Build Tools on Windows, `xcode-select --install` on macOS)
+- `git` and `python` (`3.x`, for Verification Ledger)
 
 ```bash
-git clone https://github.com/HarnessMD/munder-difflin.git
-cd munder-difflin
-nvm use
-npm install        # rebuilds node-pty for Electron
-npm run dev        # starts the app
+git clone https://github.com/flerkenstudio/flerkenstudio-engineering-system.git
+cd flerkenstudio-engineering-system
+npm install        # rebuilds node-pty & better-sqlite3 for Electron
+npm run dev        # starts the desktop app in development mode
 ```
 
-The first run walks you through setup, then you land on the floor with Michael at his desk.
+Build packaged distributables:
+- `npm run dist:win` — Windows x64 NSIS installer & portable `.exe`
+- `npm run dist:mac` — macOS universal `.dmg` & `.zip`
+- `npm run dist:linux` — Linux x64 `.AppImage`
 
-To make an app you can keep: `npm run dist` (current OS), or `dist:mac`, `dist:win`, `dist:linux`.
-The result is not signed, so macOS may ask you to right click it and choose **Open**, and Windows may
-ask you to choose **More info**, then **Run anyway**. When a newer release is out, the app tells you;
-pull the new tag and run the same steps.
+---
 
-Other scripts: `npm run typecheck`, `npm run build`, `npm run preview`.
+## Verification & Release
 
-## Contributing
+- `npm run typecheck` — TypeScript checks (`tsconfig.node.json` & `tsconfig.web.json`)
+- `npm run test:focused` — Node test runner suite (`test/*.test.cjs`)
+- `npm run check:links` — Release link consistency check
+- `node tools/validate-faes-packaging.cjs` — Verifies all 46 skills and 2 FAES helper scripts
 
-Start with [`CONTRIBUTING.md`](./CONTRIBUTING.md). Keep `npm run typecheck` green and build new UI
-from the tokens in [`DESIGN.md`](./DESIGN.md).
+---
 
-> [!IMPORTANT]
-> **Every pull request shows a before and an after**: screenshots, or a recording when something
-> moves, under `### Before` and `### After` in the PR template. A PR without them does not merge.
-> See [Evidence is mandatory](./CONTRIBUTING.md#evidence-is-mandatory).
+## Documentation
 
-Small, self contained work is in
-[`good first issue`](https://github.com/HarnessMD/munder-difflin/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
-Questions, bugs or your own office: [Discord](https://discord.gg/SEDzP5ZPk5). Everyone whose code is
-in Munder Difflin is listed in [`CONTRIBUTORS.md`](./CONTRIBUTORS.md).
+- [Installation Guide](./docs/FAES-V4-INSTALLATION-GUIDE.md)
+- [User Guide](./docs/FAES-V4-USER-GUIDE.md)
+- [Upgrade Guide](./docs/FAES-V4-UPGRADE-GUIDE.md)
+- [Security Summary](./docs/FAES-V4-SECURITY-SUMMARY.md)
+- [Platform Compatibility](./docs/FAES-V4-PLATFORM-COMPATIBILITY.md)
+- [Release Manifest](./docs/FAES-V4-RELEASE-MANIFEST.md)
+- [v4.1 Changelog](./docs/FAES-V4.1-CHANGELOG.md)
+- [Complete Verification Report](./FAES-V4-COMPLETE-VERIFICATION-REPORT.md)
+- [Windows Release Report](./FAES-V4-WINDOWS-RELEASE-REPORT.md)
+- [Cross-Platform Report](./FAES-V4-CROSS-PLATFORM-REPORT.md)
+- [Final Project Completion Report](./FAES-V4-FINAL-PROJECT-COMPLETION-REPORT.md)
 
-<a href="./CONTRIBUTORS.md">
-  <img src="https://contrib.rocks/image?repo=HarnessMD/munder-difflin" alt="Munder Difflin contributors">
-</a>
+---
 
-## Telemetry
+## Attribution and Credits
 
-A build sends anonymous usage counts (app opened, agent added, feature used) only when it was built
-with an analytics key. A build from this repository has no key and sends nothing. Never prompts,
-files or agent output. Details in [`TELEMETRY.md`](./TELEMETRY.md).
+FAES is independently maintained by [FlerkenStudio](https://github.com/flerkenstudio).
 
-## Munder Difflin Pro
+FAES v4 gratefully acknowledges and credits every creator, contributor, and open-source project whose work powers or inspired this release:
 
-A paid edition with more, which is not open source, is at [munderdiffl.in](https://munderdiffl.in).
+| Credit | Contribution |
+|---|---|
+| [Chaitanya Giri](https://github.com/chaitanyagiri) / [Munder Difflin](https://github.com/chaitanyagiri/munder-difflin) ([HarnessMD/munder-difflin](https://github.com/HarnessMD/munder-difflin)) & [Contributors](./CONTRIBUTORS.md) | Desktop runtime foundation (`Munder Difflin Classic`, MIT), Swarm Office, Hive protocol, PTY/terminal orchestration, and multi-provider UI. |
+| [Andrej Karpathy](https://github.com/karpathy) / [multica-ai Karpathy-inspired guidelines](https://github.com/multica-ai/andrej-karpathy-skills) | Inspiration for disciplined implementation, simplicity, surgical edits, and goal-driven verification (`karpathy-guidelines`). |
+| [Dietrich Gebert](https://github.com/DietrichGebert) / [Ponytail](https://github.com/DietrichGebert/ponytail) | Inspiration for the simplicity-first decision ladder, review/audit structure, shortcut tracking, and measured-impact discipline (`ponytail` suite). |
+| [Affaan Mustafa](https://github.com/affaan-m) / [Everything Claude Code (ECC)](https://github.com/affaan-m/ECC) | Official ECC integration target (`ecc-universal@2.2.3`). |
+| [Damir Sokolovsky](https://github.com/heydamir) / [Unslop](https://github.com/heydamir/unslop) | Optional design-refinement skill (pinned to commit `620163eedb3529d9cd23a3994ed8d287d06f760d`, CC BY 4.0). |
+| [Cloudflare](https://github.com/cloudflare) / [security-audit-skill](https://github.com/cloudflare/security-audit-skill) | Vendored `security-audit` skill (MIT, pinned to `c1c8a8c1471069fb0e188eeaff69b8e8db6564a8`). |
+| [Truffle Security](https://github.com/trufflesecurity) / [TruffleHog](https://github.com/trufflesecurity/trufflehog) | External secret-scanning engine integration (AGPL-3.0, not vendored). |
+| [Alibaba](https://github.com/alibaba) / [Open Code Review](https://github.com/alibaba/open-code-review) | External `ocr` CLI integration for `code-review-ocr` (Apache-2.0, not vendored). |
+| [qybaihe](https://github.com/qybaihe) / [BLA](https://github.com/qybaihe/bla) | Optional release-hardening tool integration (MIT, not vendored). |
+| [DeadInternetStudios](https://github.com/DeadInternetStudios) / [100x Engineer Skill](https://github.com/DeadInternetStudios/100x-engineer-skill) | Inspiration for small work blocks, six-property specs, hash-bound verification ledger, and evidence-backed completion reports (`verified-engineering`, MIT). |
+| [LimeZu](https://limezu.itch.io/moderninteriors) | *Modern Interiors - RPG Tileset [16X16]* bundled pixel art (used under LimeZu Complete Version license; see [`LICENSE-ASSETS`](./LICENSE-ASSETS) and [`ATTRIBUTION.md`](./src/renderer/src/assets/ATTRIBUTION.md)). |
+| [`shahar061/the-office`](https://github.com/shahar061/the-office) | Office tileset and map vendoring. |
+| [Electron](https://www.electronjs.org/), [electron-vite](https://electron-vite.org/), [Pixi.js](https://pixijs.com/), [xterm.js](https://xtermjs.org/), [node-pty](https://github.com/microsoft/node-pty), [better-sqlite3](https://github.com/WiseLibs/better-sqlite3), [CodeMirror](https://codemirror.net/), [Monaco Editor](https://microsoft.github.io/monaco-editor/), [Zustand](https://github.com/pmndrs/zustand) | Core open-source desktop, canvas, terminal, database, editor, and state libraries. |
+| Anthropic (Claude Code), OpenAI (Codex), Google (Gemini CLI & Antigravity), xAI (Grok), Moonshot (Kimi Code), Alibaba (Qwen), OpenCode, Charm (Crush), Pi, GitHub (Copilot), Cursor | Supported CLI engine teams and platforms. FAES is independently maintained and is not an official product of these platforms. |
+
+---
 
 ## License
 
-The **source code** is [MIT](./LICENSE). The bundled pixel art is **Modern Interiors - RPG Tileset
-[16X16]** by [LimeZu](https://limezu.itch.io/moderninteriors), used under its Complete Version
-licence, which **requires credit to LimeZu**; it is carved out of the MIT grant in
-[`LICENSE-ASSETS`](./LICENSE-ASSETS). The Office cast is drawn in code (`portraitArt.ts`), not LimeZu
-art. See [`ATTRIBUTION.md`](./src/renderer/src/assets/ATTRIBUTION.md).
-
-*Munder Difflin* is a parody and is not affiliated with NBC's *The Office* or Dunder Mifflin.
-
-## Acknowledgements
-
-- [LimeZu](https://limezu.itch.io/) for the *Modern Interiors* tilesets.
-- [`shahar061/the-office`](https://github.com/shahar061/the-office) for the office tileset and map vendoring.
-- [Pixi.js](https://pixijs.com/), [xterm.js](https://xtermjs.org/), [node-pty](https://github.com/microsoft/node-pty), [electron-vite](https://electron-vite.org/) and [CodeMirror](https://codemirror.net/).
-- *The Office* (US), for Munder Difflin, Inc.
+- **Source code:** [MIT License](./LICENSE)
+- **Bundled pixel art assets:** Carved out of MIT under [`LICENSE-ASSETS`](./LICENSE-ASSETS) (LimeZu attribution required)
+- **Third-party skills & tools:** Upstream licenses and attribution notices remain intact
