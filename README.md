@@ -1,12 +1,27 @@
-# FlerkenStudio Engineering System (FAES) v4
+# FlerkenStudio Engineering System (FAES) v4.1
 
-**Version:** 4.0.0 (Desktop App `0.6.0`)
+**Version:** 4.1.0 (Desktop App `0.6.0`)
 
 **License:** MIT (source code; see [LICENSE](./LICENSE) and [LICENSE-ASSETS](./LICENSE-ASSETS))
 
 **Repository:** [flerkenstudio/flerkenstudio-engineering-system](https://github.com/flerkenstudio/flerkenstudio-engineering-system)
 
-FlerkenStudio Engineering System (FAES) v4 combines the **FAES Engineering System** (skills, security guardrails, verification ledger, and engineering policies) with the **Munder Difflin Classic** desktop runtime to run a coordinated Swarm Office of local AI coding agents on your own machine using the CLI subscriptions you already pay for.
+**Releases:** [GitHub Releases](https://github.com/flerkenstudio/flerkenstudio-engineering-system/releases)
+
+FlerkenStudio Engineering System (FAES) v4.1 is an AI Engineering Command Center desktop workspace combining the **FAES Engineering System** (46 skills, Secret Guard, and Verification Ledger) with the **Munder Difflin** multi-agent runtime and an upgraded **PixiJS Swarm Office**.
+
+![FlerkenStudio FAES v4.1 Dashboard](./artifacts/faes-v4.1-final-gui-acceptance/01-dashboard.png)
+
+![FlerkenStudio FAES v4.1 Swarm Office](./artifacts/faes-v4.1-final-gui-acceptance/05-swarm-office.png)
+
+---
+
+## Windows Installation & Portable Usage
+
+- **Windows x64 Installer:** Download `FlerkenStudio-0.6.0-win-x64-setup.exe` from [GitHub Releases](https://github.com/flerkenstudio/flerkenstudio-engineering-system/releases), verify its SHA256 against `SHA256SUMS.txt`, and run the installer.
+- **Windows x64 Portable:** Download `FlerkenStudio-0.6.0-win-x64-portable.exe`, verify its SHA256, and run directly without installation.
+- **Security & Signing Notice:** Pre-release Windows binaries are **UNSIGNED** (`NotSigned`). Windows SmartScreen may warn on first launch; verify `SHA256SUMS.txt` and `sbom.cdx.json` before running.
+- **Known Limitations:** macOS and Linux builds are not validated in this release candidate; clean-VM NSIS install and upgrade tests are pending. Report issues at [flerkenstudio/flerkenstudio-engineering-system/issues](https://github.com/flerkenstudio/flerkenstudio-engineering-system/issues).
 
 ---
 
