@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { floorPowerPreference, recordFloorRenderer } from '../graphicsProbe';
-import { Application, Container, Graphics, Ticker, Texture } from 'pixi.js';
+import { Application, Container, Graphics, Text, Ticker, Texture } from 'pixi.js';
 // PixiJS uses new Function() internally, blocked by Electron CSP — this patches it.
 import 'pixi.js/unsafe-eval';
 import { useStore, type Agent } from '@/store/store';
@@ -182,8 +182,18 @@ function firstWords(prompt: string | undefined, maxWords = 6, maxChars = 42): st
 }
 
 /** The office floor: the default office, drawn with Pixi inside the shared edge. */
-export function OfficeFloor() {
+export interface OfficeFloorProps {
+  showZones?: boolean;
+  reducedMotion?: boolean;
+}
+
+export function OfficeFloor({ showZones = true, reducedMotion = false }: OfficeFloorProps = {}) {
   const { t, i18n } = useTranslation();
+  const showZonesRef = useRef(showZones);
+  showZonesRef.current = showZones;
+  const zonesLayerRef = useRef<Container | null>(null);
+  const reducedMotionRef = useRef(reducedMotion);
+  reducedMotionRef.current = reducedMotion;
   const activity = (a: Agent, fallback = ''): string => liveActivity(a, fallback, t);
   const hostRef = useRef<HTMLDivElement | null>(null);
   // Inside the shared edge (FloorEdge.tsx) the canvas is only as big as the office's floor
@@ -276,6 +286,18 @@ export function OfficeFloor() {
   }, [paused]);
 
   useEffect(() => {
+    if (zonesLayerRef.current) {
+      zonesLayerRef.current.visible = showZones;
+    }
+  }, [showZones]);
+
+  useEffect(() => {
+    if (appRef.current?.ticker) {
+      appRef.current.ticker.maxFPS = reducedMotion ? 15 : FLOOR_MAX_FPS;
+    }
+  }, [reducedMotion]);
+
+  useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
     while (host.firstChild) host.removeChild(host.firstChild);
@@ -347,6 +369,42 @@ export function OfficeFloor() {
       const mapRenderer = new TiledMapRenderer(resolveThemeMap(theme), tilesetTextures);
       world.addChild(mapRenderer.getContainer());
       const charLayer = mapRenderer.getCharacterContainer();
+
+      // ─── FAES v4.1 Engineering Zone Overlays ────────────────────────────────
+      // Five distinct office zones overlaid cleanly on the floor map without
+      // mutating the underlying Tiled map asset.
+      const zonesLayer = new Container();
+      zonesLayer.visible = showZonesRef.current;
+      zonesLayerRef.current = zonesLayer;
+      const zTs = mapRenderer.tileSize;
+      const mapW = mapRenderer.width * zTs;
+      const mapH = mapRenderer.height * zTs;
+      const ZONES = [
+        { name: 'DEVELOPMENT', x: 0.04, y: 0.06, w: 0.44, h: 0.42, color: 0x9b5cff },
+        { name: 'TESTING',     x: 0.50, y: 0.06, w: 0.46, h: 0.28, color: 0x35d99a },
+        { name: 'SECURITY',    x: 0.50, y: 0.36, w: 0.46, h: 0.28, color: 0xff647c },
+        { name: 'RESEARCH',    x: 0.04, y: 0.52, w: 0.44, h: 0.42, color: 0x438cff },
+        { name: 'REVIEW',      x: 0.50, y: 0.66, w: 0.46, h: 0.28, color: 0xf4b860 }
+      ] as const;
+      for (const z of ZONES) {
+        const zx = Math.round(mapW * z.x);
+        const zy = Math.round(mapH * z.y);
+        const zw = Math.round(mapW * z.w);
+        const zh = Math.round(mapH * z.h);
+        const box = new Graphics();
+        box.roundRect(zx, zy, zw, zh, 6).fill({ color: z.color, alpha: 0.04 }).stroke({ color: z.color, alpha: 0.28, width: 1.5 });
+        zonesLayer.addChild(box);
+        const pill = new Graphics();
+        pill.roundRect(zx + 8, zy + 6, z.name.length * 7 + 14, 18, 4).fill({ color: 0x0b0d18, alpha: 0.78 }).stroke({ color: z.color, alpha: 0.55, width: 1 });
+        zonesLayer.addChild(pill);
+        const label = new Text({
+          text: z.name,
+          style: { fontFamily: 'Inter, system-ui, sans-serif', fontSize: 10, fontWeight: '700', fill: z.color, letterSpacing: 1 }
+        });
+        label.position.set(zx + 15, zy + 9);
+        zonesLayer.addChild(label);
+      }
+      world.addChild(zonesLayer);
       const tileCount = mapRenderer.getContainer().children.reduce(
         (n, c) => n + ((c as Container).children?.length ?? 0), 0);
       console.log(`[OfficeFloor] map ${mapRenderer.width}x${mapRenderer.height}, ${tileCount} tile sprites rendered`);
@@ -1894,7 +1952,7 @@ export function OfficeFloor() {
       // (see Camera.update and Character.updateWalk). Without those a capped floor
       // would take five seconds to settle its fit after a window resize instead of
       // 1.6, and its characters would walk at 83% speed.
-      app.ticker.maxFPS = FLOOR_MAX_FPS;
+      app.ticker.maxFPS = reducedMotionRef.current ? 15 : FLOOR_MAX_FPS;
       // init() is async: the floor may already be behind a fullscreen terminal
       // or in a hidden window by the time we get here, and app.init() starts the
       // ticker itself (and attaching the canvas puts Pixi's event listener on

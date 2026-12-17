@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState, lazy, Suspense, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useStore, selectedAgent } from '@/store/store';
+import { useStore } from '@/store/store';
 import { startMockLoop, stopMockLoop } from '@/store/mockEvents';
 import type { HarnessConfig } from '@/store/config';
 import { shouldAutoOpenHive } from '@shared/hivePicker';
@@ -9,12 +9,7 @@ import { useResolvedGodName } from '@/hooks/useResolvedGodName';
 import { useGodNameSync } from '@/i18n/useGodNameSync';
 import { useDirectionSync } from '@/i18n/useDirection';
 import { useArabicTerminalSync } from '@/terminal/useArabicTerminalSync';
-import { MemoryPanel } from '@/components/MemoryPanel';
-import { AgentDetailPanel } from '@/components/AgentDetailPanel';
-import { CommandCenterPanel } from '@/components/CommandCenterPanel';
-import { AgentStrip } from '@/components/AgentStrip';
 import { AddAgentModal } from '@/components/AddAgentModal';
-import { MichaelBooting } from '@/components/MichaelBooting';
 import { OnboardingWizard } from '@/components/OnboardingWizard';
 import { OnboardingTutorial } from '@/components/OnboardingTutorial';
 import {
@@ -33,17 +28,13 @@ import { CompletionToast } from '@/realtime/CompletionToast';
 import { UpdateToast } from '@/components/UpdateToast';
 import { DegradedToast } from '@/components/DegradedToast';
 import { ToastHost } from '@/components/ToastHost';
-import { UpdateBadge } from '@/components/UpdateBadge';
 import { useAppTheme, toggleAppTheme } from '@/design/theme';
 import { normalizeSeason, setSeason } from '@/design/season';
 import { GlyphSprite } from '@/components/RoleGlyph';
-import { LimitsChip } from '@/components/limits/LimitsChip';
 import { SettingsModal, type Section as SettingsSection } from '@/components/SettingsModal';
 import { INTEGRATIONS_EVENT } from '@/components/integrations/integrationsNav';
 import { PixelPanel } from '@/components/PixelPanel';
 import { PixelButton } from '@/components/PixelButton';
-import { Icon } from '@/components/Icon';
-import { SidebarSplitter } from '@/components/SidebarSplitter';
 import { acquireTerminal, answerTerminalProbe, notifyThemeChangeAll } from '@/components/terminalPool';
 import { markHiveOpen } from '@/components/crashReload';
 import { FullscreenTerminal } from '@/components/FullscreenTerminal';
@@ -51,16 +42,7 @@ import { TaskDetailOverlay } from '@/components/TaskDetailOverlay';
 import { IdePanel } from '@/ide/IdePanel';
 import { IdeShortcut } from '@/ide/IdeShortcut';
 import { AppOverlaySlot } from '@/components/AppSlots';
-import brandLogo from '@brand/logo.png?url';
-import { OWN_FRAME, windowBarRef } from '@/design/windowChrome';
-import { WindowMenuButton } from '@/components/WindowMenuButton';
-
-/* The office floor is the ONLY owner of the app's Pixi/WebGL context. Loaded
-   lazily so `scene/office` and pixi stay out of the first paint: the hive
-   picker and onboarding draw without it. */
-const OfficeFloor = lazy(async () => ({
-  default: (await import('@/scene/office/OfficeFloor')).OfficeFloor
-}));
+import { AppShell } from '@/components/shell/AppShell';
 
 /** Restored agents come back marked with this action until their session
  *  answers (store.ts); the boot overlay counts them. */
@@ -135,15 +117,6 @@ function toggleFocusMode(): void {
   if (target) st.setFullscreen(target.id);
 }
 
-const TOP_BUTTON: CSSProperties = {
-  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-  width: 28, height: 28, padding: 0,
-  background: 'var(--cth-paper-100)',
-  boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)',
-  border: 'none', cursor: 'pointer',
-  color: 'var(--cth-ink-900)'
-};
-
 export function App() {
   // Point every {{godName}} string at the orchestrator's real, renameable name.
   useGodNameSync();
@@ -151,14 +124,11 @@ export function App() {
   useDirectionSync();
   // Let terminals that are ALREADY open follow a language switch too.
   useArabicTerminalSync();
-  const agent = useStore(selectedAgent);
   const agents = useStore(s => s.agents);
-  const agentCount = agents.length;
   const bootingGodName = useResolvedGodName();
   const addAgentOpen = useStore(s => s.addAgentOpen);
   const setAddAgentOpen = useStore(s => s.setAddAgentOpen);
   const clearPendingHires = useStore(s => s.clearPendingHires);
-  const godStatus = useStore(s => s.godStatus);
   const fullscreenAgentId = useStore(s => s.fullscreenAgentId);
   const appThemeNow = useAppTheme();
   const flipTheme = () => {
@@ -176,8 +146,6 @@ export function App() {
     // harness agents — the user's global Claude theme is never touched.
     void window.cth.updateConfig({ terminalTheme: next });
   };
-  const sidebarWidth = useStore(s => s.sidebarWidth);
-  const setSidebarWidth = useStore(s => s.setSidebarWidth);
   const ideOpen = useStore(s => s.ideOpen);
   const tutorialOpen = useStore(s => s.tutorialOpen);
   const setTutorialOpen = useStore(s => s.setTutorialOpen);
@@ -469,188 +437,27 @@ export function App() {
       <BootSplashGate />
       {/* 0.5.2: the whole window blurred until the restore is over. */}
       <BootOverlay onboardingComplete={config.onboardingComplete === true} />
-      <div
-        ref={windowBarRef}
-        className="cth-titlebar-drag cth-window-bar cth-window-bar-flat"
-        data-window-bar-color="var(--cth-cream-200)"
-        style={{
-          height: 36, minHeight: 36,
-          background: 'linear-gradient(180deg, var(--cth-cream-100) 0%, var(--cth-cream-200) 100%)',
-          borderBottom: '1px solid var(--cth-ink-300)',
-          display: 'flex',
-          alignItems: 'center',
-          paddingLeft: 96,
-          paddingRight: 12,
-          gap: 12,
-          userSelect: 'none'
-        }}
-      >
-        {/* Off the Mac the menu button takes the logo's place. */}
-        <WindowMenuButton />
-        {!OWN_FRAME && (
-          <img
-            src={brandLogo}
-            alt="Munder Difflin"
-            style={{ height: 20, width: 'auto', display: 'block' }}
-          />
-        )}
-        {/* v0.3.7: the version is no longer inert text. It doubles as the
-            update control (check, or open the page of a newer release). */}
-        <UpdateBadge />
-        <span style={{
-          fontFamily: 'var(--cth-font-ui)',
-          fontSize: 13,
-          color: 'var(--cth-ink-500)'
-        }}>
-          {config.autoMode ? 'auto mode on' : 'auto mode off'}
-        </span>
-        {/* Usage limits: 28 px to match the buttons beside it. It takes the
-            right hand push. */}
-        <LimitsChip />
-        {/* v0.3.4: theme + fullscreen live HERE (top right), not buried in the
-            terminal header — and the theme darkens the whole app, terminals
-            included (design/theme.ts + tokens.css dark block). */}
-        <button
-          className="cth-titlebar-nodrag cth-tip"
-          onClick={flipTheme}
-          data-tip={appThemeNow === 'dark' ? 'Light theme' : 'Dark theme'}
-          aria-label="Toggle dark mode"
-          style={{ ...TOP_BUTTON, fontSize: 13, lineHeight: 1 }}
-        >
-          {appThemeNow === 'dark' ? '☀' : '☾'}
-        </button>
-        {/* v0.3.4: the IDE button moved to agent level — every agent's header
-            (sidebar detail, god Command Center, fullscreen) carries it. */}
-        <button
-          className="cth-titlebar-nodrag cth-settings-btn cth-tip"
-          data-tutorial-target="settings-btn"
-          onClick={() => window.dispatchEvent(new CustomEvent('cth:open-settings'))}
-          data-tip="Settings"
-          aria-label="Settings"
-          style={TOP_BUTTON}
-        >
-          <GearGlyph />
-        </button>
-        <button
-          type="button"
-          className="cth-titlebar-nodrag cth-tip"
-          data-tutorial-replay-btn
-          onClick={() => dispatchTutorial({ type: 'replay' }, true)}
-          data-tip="Tutorial & Help"
-          aria-label="Replay onboarding tutorial"
-          style={{ ...TOP_BUTTON, fontFamily: 'var(--cth-font-figures)', fontSize: 13, fontWeight: 700 }}
-        >
-          ?
-        </button>
-        {/* Focus mode: the one keystroke way into the fullscreen terminal (Esc leaves it). */}
-        <button
-          className="cth-titlebar-nodrag cth-tip"
-          onClick={toggleFocusMode}
-          data-tip={fullscreenAgentId ? 'Exit focus mode (Esc)' : 'Focus mode'}
-          aria-label="Toggle focus mode"
-          style={TOP_BUTTON}
-        >
-          {fullscreenAgentId ? <CollapseGlyph /> : <ExpandGlyph />}
-        </button>
-      </div>
 
       {/* Role-glyph symbol defs, injected once. Cross-file <use> does not
           resolve from file://, which is how Electron serves the packaged
           renderer, so the sprite has to live in the document. */}
       <GlyphSprite />
 
-      {/* The office is a room: floor, splitter, detail panel, agent strip along
-          the bottom, and the strip is at the bottom because it mirrors the floor
-          above it. */}
-      <div style={{
-        flex: 1, minHeight: 0,
-        display: 'flex',
-        padding: 16,
-        gap: 0
-      }}>
-        <div data-tutorial-target="swarm-office" style={{ flex: 1, minHeight: 0, minWidth: 0, position: 'relative' }}>
-          <Suspense fallback={<div style={{ width: '100%', height: '100%', background: 'var(--cth-cream-50)' }} />}>
-            <OfficeFloor />
-          </Suspense>
-          <MemoryPanel />
-          {agentCount === 0 && godStatus === 'booting' && <MichaelBooting />}
-          {agentCount === 0 && godStatus !== 'booting' && (
-            <div style={{
-              position: 'absolute', inset: 0,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              pointerEvents: 'none'
-            }}>
-              <div style={{ pointerEvents: 'auto', width: 360 }}>
-                <PixelPanel variant="dialog" title="EMPTY FLOOR" noPadding>
-                  <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <p style={{ margin: 0, fontSize: 13, lineHeight: '20px' }}>
-                      No agents on the floor yet. Spawn one to see real claude output stream in here.
-                    </p>
-                    <PixelButton variant="primary" size="md" onClick={() => setAddAgentOpen(true)}>
-                      <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-                        <Icon name="plus" /> add agent
-                      </span>
-                    </PixelButton>
-                  </div>
-                </PixelPanel>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <SidebarSplitter
-          width={sidebarWidth}
-          onChange={setSidebarWidth}
-          viewportWidth={vpWidth}
-        />
-
-        <div data-tutorial-target="sidebar-panel" style={{
-          width: sidebarWidth, flexShrink: 0,
-          minHeight: 0, display: 'flex', flexDirection: 'column'
-        }}>
-          {agent ? (
-            // Michael gets the full Command Center instead of the plain panel.
-            agent.isGod ? <CommandCenterPanel agent={agent} /> : <AgentDetailPanel agent={agent} />
-          ) : godStatus === 'booting' ? (
-            <PixelPanel variant="default" noPadding style={{
-              padding: 16, height: '100%',
-              display: 'flex', flexDirection: 'column',
-              justifyContent: 'center', alignItems: 'center', gap: 12
-            }}>
-              <div style={{
-                fontFamily: 'var(--cth-font-display)', fontSize: 10, lineHeight: '14px',
-                color: 'var(--cth-ink-500)'
-              }}>WAKING THE FLOOR</div>
-              <p style={{ margin: 0, fontSize: 13, textAlign: 'center', color: 'var(--cth-ink-700)' }}>
-                {bootingGodName} is clocking in.<br />
-                The terminal will land here once he's seated.
-              </p>
-            </PixelPanel>
-          ) : (
-            <PixelPanel variant="default" noPadding style={{
-              padding: 16, height: '100%',
-              display: 'flex', flexDirection: 'column',
-              justifyContent: 'center', alignItems: 'center', gap: 12
-            }}>
-              <div style={{
-                fontFamily: 'var(--cth-font-display)', fontSize: 10, lineHeight: '14px',
-                color: 'var(--cth-ink-500)'
-              }}>NO AGENT SELECTED</div>
-              <p style={{ margin: 0, fontSize: 13, textAlign: 'center', color: 'var(--cth-ink-700)' }}>
-                Spawn an agent from the strip below.<br />
-                The terminal and command bar will land here.
-              </p>
-              <PixelButton variant="secondary" size="md" onClick={() => setAddAgentOpen(true)}>
-                <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-                  <Icon name="plus" /> add agent
-                </span>
-              </PixelButton>
-            </PixelPanel>
-          )}
-        </div>
-      </div>
-
-      <AgentStrip config={config} />
+      <AppShell
+        config={config}
+        bootingGodName={bootingGodName}
+        vpWidth={vpWidth}
+        appTheme={appThemeNow}
+        onToggleTheme={flipTheme}
+        onReplayTutorial={() => dispatchTutorial({ type: 'replay' }, true)}
+        fullscreenActive={Boolean(fullscreenAgentId)}
+        onToggleFocusMode={toggleFocusMode}
+        onOpenNewFloor={() => setNewFloorOpen(true)}
+        onOpenSettings={(section) => {
+          setSettingsSection(section);
+          setSettingsOpen(true);
+        }}
+      />
 
       {addAgentOpen && (
         <AddAgentModal
