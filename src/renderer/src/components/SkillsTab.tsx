@@ -150,6 +150,7 @@ export function SkillsTab({ agentCwd }: { agentCwd?: string }) {
   };
 
   const actionBtn = (kind: 'primary' | 'quiet' | 'danger'): React.CSSProperties => ({
+    minHeight: 26,
     padding: '3px 9px 2px', border: 'none', cursor: 'pointer', flexShrink: 0,
     fontFamily: 'var(--cth-font-ui)', fontSize: 11,
     color: 'var(--cth-ink-900)',
@@ -163,6 +164,7 @@ export function SkillsTab({ agentCwd }: { agentCwd?: string }) {
   });
 
   const tabBtn = (m: Mode, label: string): React.CSSProperties => ({
+    minHeight: 28,
     padding: '4px 10px 3px', border: 'none', cursor: 'pointer',
     fontFamily: 'var(--cth-font-ui)', fontSize: 12,
     background: mode === m ? 'var(--cth-lemon-light)' : 'var(--cth-cream-200)',

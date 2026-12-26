@@ -99,7 +99,7 @@ export function AgentsView({ config, onNavigate }: AgentsViewProps) {
         })}
       </div>
 
-      <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(320px, 1.3fr)', gap: 16 }}>
+      <div className="faes-two-col-agents" style={{ flex: 1, minHeight: 0 }}>
         {/* Agent Roster List */}
         <DashboardCard title="Agents" subtitle="Select an agent to inspect details" style={{ minHeight: 0 }}>
           <div style={{ height: '100%', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>

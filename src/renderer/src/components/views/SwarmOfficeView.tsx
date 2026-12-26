@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, selectedAgent, type Agent } from '@/store/store';
 import { useTaskLedger } from '@/store/taskLedger';
 import type { HarnessConfig } from '@/store/config';
@@ -49,6 +49,9 @@ export interface SwarmOfficeViewProps {
 export function SwarmOfficeView({ config, bootingGodName, vpWidth, visible }: SwarmOfficeViewProps) {
   const [tab, setTab] = useState<OfficeTab>('floor');
   const [showZones, setShowZones] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const splitRef = useRef<HTMLDivElement | null>(null);
+  const [splitWidth, setSplitWidth] = useState<number>(vpWidth);
   const [reducedMotion, setReducedMotion] = useState(() => {
     try {
       return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -56,6 +59,19 @@ export function SwarmOfficeView({ config, bootingGodName, vpWidth, visible }: Sw
       return false;
     }
   });
+
+  useEffect(() => {
+    const el = splitRef.current;
+    if (!el) return;
+    const measure = () => {
+      const w = el.clientWidth;
+      if (w > 0) setSplitWidth(w);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [visible]);
 
   const [taskSearch, setTaskSearch] = useState('');
   const [taskStatusFilter, setTaskStatusFilter] = useState<string>('all');
@@ -151,7 +167,7 @@ export function SwarmOfficeView({ config, bootingGodName, vpWidth, visible }: Sw
           flexWrap: 'wrap'
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div role="tablist" aria-label="Swarm Office views" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           {(
             [
               { id: 'floor', label: 'Virtual Office', icon: 'swarm' },
@@ -165,6 +181,8 @@ export function SwarmOfficeView({ config, bootingGodName, vpWidth, visible }: Sw
               <button
                 key={item.id}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 onClick={() => setTab(item.id)}
                 style={{
                   display: 'inline-flex',
@@ -193,6 +211,7 @@ export function SwarmOfficeView({ config, bootingGodName, vpWidth, visible }: Sw
             <>
               <button
                 type="button"
+                aria-pressed={showZones}
                 onClick={() => setShowZones((z) => !z)}
                 style={{
                   height: 28,
@@ -210,6 +229,7 @@ export function SwarmOfficeView({ config, bootingGodName, vpWidth, visible }: Sw
               </button>
               <button
                 type="button"
+                aria-pressed={reducedMotion}
                 onClick={() => setReducedMotion((r) => !r)}
                 style={{
                   height: 28,
@@ -227,11 +247,30 @@ export function SwarmOfficeView({ config, bootingGodName, vpWidth, visible }: Sw
               </button>
             </>
           )}
+          <button
+            type="button"
+            onClick={() => setInspectorOpen((o) => !o)}
+            aria-pressed={inspectorOpen}
+            title={inspectorOpen ? 'Hide agent terminal & inspector panel' : 'Show agent terminal & inspector panel'}
+            style={{
+              height: 28,
+              padding: '0 10px',
+              borderRadius: 'var(--faes-radius-sm)',
+              border: '1px solid var(--faes-border)',
+              background: inspectorOpen ? 'var(--faes-purple-soft)' : 'var(--faes-elevated)',
+              color: 'var(--faes-text)',
+              fontSize: 11,
+              fontWeight: 500,
+              cursor: 'pointer'
+            }}
+          >
+            {inspectorOpen ? 'Inspector: ON' : 'Inspector: OFF'}
+          </button>
         </div>
       </div>
 
       {/* Main Split Area: Office/Rooms/Tasks/Activity + Right Detail Panel */}
-      <div style={{ flex: 1, minHeight: 0, display: 'flex', padding: 12, gap: 0 }}>
+      <div ref={splitRef} style={{ flex: 1, minHeight: 0, display: 'flex', padding: 12, gap: 0 }}>
         <div style={{ flex: 1, minHeight: 0, minWidth: 0, position: 'relative', display: 'flex', flexDirection: 'column' }}>
           {/* Keep OfficeFloor mounted inside the Swarm Office view so WebGL context is preserved */}
           <div
@@ -248,7 +287,7 @@ export function SwarmOfficeView({ config, bootingGodName, vpWidth, visible }: Sw
             }}
           >
             <Suspense fallback={<div style={{ width: '100%', height: '100%', background: 'var(--faes-bg)' }} />}>
-              <OfficeFloor showZones={showZones} reducedMotion={reducedMotion} />
+              <OfficeFloor showZones={showZones} reducedMotion={reducedMotion} visible={visible && tab === 'floor'} />
             </Suspense>
             <MemoryPanel />
             {agents.length === 0 && godStatus === 'booting' && <MichaelBooting />}
@@ -256,26 +295,58 @@ export function SwarmOfficeView({ config, bootingGodName, vpWidth, visible }: Sw
               <div
                 style={{
                   position: 'absolute',
-                  inset: 0,
+                  left: 16,
+                  right: 16,
+                  bottom: 14,
                   display: 'flex',
-                  alignItems: 'center',
                   justifyContent: 'center',
                   pointerEvents: 'none'
                 }}
               >
-                <div style={{ pointerEvents: 'auto', width: 360 }}>
-                  <PixelPanel variant="dialog" title="EMPTY FLOOR" noPadding>
-                    <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                      <p style={{ margin: 0, fontSize: 13, lineHeight: '20px' }}>
-                        No agents on the floor yet. Spawn one to see real output stream in here.
-                      </p>
-                      <PixelButton variant="primary" size="md" onClick={() => setAddAgentOpen(true)}>
-                        <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-                          <Icon name="plus" /> add agent
-                        </span>
-                      </PixelButton>
+                <div
+                  style={{
+                    pointerEvents: 'auto',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 14,
+                    padding: '10px 16px',
+                    borderRadius: 'var(--faes-radius-md)',
+                    background: 'var(--faes-panel)',
+                    border: '1px solid var(--faes-border-strong)',
+                    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.35)',
+                    maxWidth: 460
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--faes-text)' }}>
+                      Empty Floor
                     </div>
-                  </PixelPanel>
+                    <div style={{ fontSize: 12, color: 'var(--faes-text-muted)', marginTop: 2 }}>
+                      Spawn an agent to see live movement and output on the map.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAddAgentOpen(true)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      height: 32,
+                      padding: '0 12px',
+                      borderRadius: 'var(--faes-radius-sm)',
+                      border: '1px solid rgba(155, 92, 255, 0.5)',
+                      background: 'var(--faes-purple)',
+                      color: '#FFFFFF',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0
+                    }}
+                  >
+                    <Icon name="plus" /> Add Agent
+                  </button>
                 </div>
               </div>
             )}
@@ -487,18 +558,21 @@ export function SwarmOfficeView({ config, bootingGodName, vpWidth, visible }: Sw
           )}
         </div>
 
-        <SidebarSplitter width={sidebarWidth} onChange={setSidebarWidth} viewportWidth={vpWidth} />
+        {inspectorOpen && (
+          <>
+            <SidebarSplitter width={sidebarWidth} onChange={setSidebarWidth} viewportWidth={splitWidth} />
 
-        <div
-          data-tutorial-target="sidebar-panel"
-          style={{
-            width: sidebarWidth,
-            flexShrink: 0,
-            minHeight: 0,
-            display: 'flex',
-            flexDirection: 'column'
-          }}
-        >
+            <div
+              data-tutorial-target="sidebar-panel"
+              style={{
+                width: Math.min(sidebarWidth, Math.max(320, splitWidth - 360)),
+                flexShrink: 0,
+                minHeight: 0,
+                minWidth: 0,
+                display: 'flex',
+                flexDirection: 'column'
+              }}
+            >
           {agent ? (
             agent.isGod ? <CommandCenterPanel agent={agent} /> : <AgentDetailPanel agent={agent} />
           ) : godStatus === 'booting' ? (
@@ -543,14 +617,16 @@ export function SwarmOfficeView({ config, bootingGodName, vpWidth, visible }: Sw
               <p style={{ margin: 0, fontSize: 13, textAlign: 'center', color: 'var(--cth-ink-700)' }}>
                 Spawn or click an agent to inspect its terminal, logs, and controls.
               </p>
-              <PixelButton variant="secondary" size="md" onClick={() => setAddAgentOpen(true)}>
-                <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-                  <Icon name="plus" /> add agent
-                </span>
-              </PixelButton>
-            </PixelPanel>
-          )}
-        </div>
+                <PixelButton variant="secondary" size="md" onClick={() => setAddAgentOpen(true)}>
+                  <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                    <Icon name="plus" /> add agent
+                  </span>
+                </PixelButton>
+              </PixelPanel>
+            )}
+          </div>
+          </>
+        )}
       </div>
 
       {tab === 'floor' && <AgentStrip config={config} />}

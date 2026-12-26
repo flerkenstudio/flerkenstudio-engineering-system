@@ -185,9 +185,10 @@ function firstWords(prompt: string | undefined, maxWords = 6, maxChars = 42): st
 export interface OfficeFloorProps {
   showZones?: boolean;
   reducedMotion?: boolean;
+  visible?: boolean;
 }
 
-export function OfficeFloor({ showZones = true, reducedMotion = false }: OfficeFloorProps = {}) {
+export function OfficeFloor({ showZones = true, reducedMotion = false, visible = true }: OfficeFloorProps = {}) {
   const { t, i18n } = useTranslation();
   const showZonesRef = useRef(showZones);
   showZonesRef.current = showZones;
@@ -269,7 +270,7 @@ export function OfficeFloor({ showZones = true, reducedMotion = false }: OfficeF
       window.removeEventListener('resize', onScreen, true);
     };
   }, [windowHidden]);
-  const paused = floorPaused({ fullscreen: !!fullscreenAgentId, ideOpen, docHidden, windowHidden });
+  const paused = !visible || floorPaused({ fullscreen: !!fullscreenAgentId, ideOpen, docHidden, windowHidden });
   // Read inside init(), which finishes asynchronously and would otherwise start a
   // ticker the effect below had already been asked to stop.
   const pausedRef = useRef(paused);
@@ -379,29 +380,46 @@ export function OfficeFloor({ showZones = true, reducedMotion = false }: OfficeF
       const zTs = mapRenderer.tileSize;
       const mapW = mapRenderer.width * zTs;
       const mapH = mapRenderer.height * zTs;
-      const ZONES = [
-        { name: 'DEVELOPMENT', x: 0.04, y: 0.06, w: 0.44, h: 0.42, color: 0x9b5cff },
-        { name: 'TESTING',     x: 0.50, y: 0.06, w: 0.46, h: 0.28, color: 0x35d99a },
-        { name: 'SECURITY',    x: 0.50, y: 0.36, w: 0.46, h: 0.28, color: 0xff647c },
-        { name: 'RESEARCH',    x: 0.04, y: 0.52, w: 0.44, h: 0.42, color: 0x438cff },
-        { name: 'REVIEW',      x: 0.50, y: 0.66, w: 0.46, h: 0.28, color: 0xf4b860 }
-      ] as const;
+      const ZONES: ReadonlyArray<{
+        name: string;
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+        color: number;
+        labelPos?: 'left' | 'center' | 'right';
+      }> = [
+        { name: 'DEVELOPMENT', x: 0.035, y: 0.045, w: 0.435, h: 0.415, color: 0x9b5cff, labelPos: 'center' },
+        { name: 'TESTING',     x: 0.495, y: 0.045, w: 0.465, h: 0.30,  color: 0x35d99a, labelPos: 'left' },
+        { name: 'SECURITY',    x: 0.565, y: 0.365, w: 0.395, h: 0.255, color: 0xff647c, labelPos: 'left' },
+        { name: 'RESEARCH',    x: 0.035, y: 0.495, w: 0.435, h: 0.455, color: 0x438cff, labelPos: 'center' },
+        { name: 'REVIEW',      x: 0.495, y: 0.64,  w: 0.465, h: 0.31,  color: 0xf4b860, labelPos: 'left' }
+      ];
       for (const z of ZONES) {
         const zx = Math.round(mapW * z.x);
         const zy = Math.round(mapH * z.y);
         const zw = Math.round(mapW * z.w);
         const zh = Math.round(mapH * z.h);
         const box = new Graphics();
-        box.roundRect(zx, zy, zw, zh, 6).fill({ color: z.color, alpha: 0.04 }).stroke({ color: z.color, alpha: 0.28, width: 1.5 });
+        box.roundRect(zx, zy, zw, zh, 6).fill({ color: z.color, alpha: 0.05 }).stroke({ color: z.color, alpha: 0.34, width: 1.5 });
         zonesLayer.addChild(box);
-        const pill = new Graphics();
-        pill.roundRect(zx + 8, zy + 6, z.name.length * 7 + 14, 18, 4).fill({ color: 0x0b0d18, alpha: 0.78 }).stroke({ color: z.color, alpha: 0.55, width: 1 });
-        zonesLayer.addChild(pill);
         const label = new Text({
           text: z.name,
           style: { fontFamily: 'Inter, system-ui, sans-serif', fontSize: 10, fontWeight: '700', fill: z.color, letterSpacing: 1 }
         });
-        label.position.set(zx + 15, zy + 9);
+        const pillW = Math.min(zw - 12, Math.ceil(label.width) + 16);
+        const pillH = 20;
+        const rawX = z.labelPos === 'center'
+          ? zx + Math.round((zw - pillW) / 2)
+          : z.labelPos === 'right'
+            ? zx + zw - pillW - 8
+            : zx + 8;
+        const pillX = Math.max(zx + 6, Math.min(zx + zw - pillW - 6, rawX));
+        const pillY = zy + 6;
+        const pill = new Graphics();
+        pill.roundRect(pillX, pillY, pillW, pillH, 4).fill({ color: 0x0b0d18, alpha: 0.88 }).stroke({ color: z.color, alpha: 0.72, width: 1 });
+        zonesLayer.addChild(pill);
+        label.position.set(pillX + Math.round((pillW - label.width) / 2), pillY + Math.round((pillH - label.height) / 2));
         zonesLayer.addChild(label);
       }
       world.addChild(zonesLayer);

@@ -68,12 +68,12 @@ export function Header({
       }}
     >
       <WindowMenuButton />
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, overflow: 'hidden', flexShrink: 1 }}>
         {!OWN_FRAME && (
           <img
             src={brandLogo}
             alt="FlerkenStudio FAES"
-            style={{ height: 20, width: 'auto', display: 'block', borderRadius: 4 }}
+            style={{ height: 20, width: 'auto', display: 'block', borderRadius: 4, flexShrink: 0 }}
           />
         )}
         <span
@@ -82,7 +82,9 @@ export function Header({
             fontWeight: 700,
             letterSpacing: '-0.01em',
             color: 'var(--faes-text)',
-            whiteSpace: 'nowrap'
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis'
           }}
         >
           FlerkenStudio FAES
@@ -96,13 +98,15 @@ export function Header({
             borderRadius: 999,
             background: 'var(--faes-purple-soft)',
             color: 'var(--faes-purple)',
-            border: '1px solid rgba(155, 92, 255, 0.35)'
+            border: '1px solid rgba(155, 92, 255, 0.35)',
+            flexShrink: 0
           }}
         >
           v4.1
         </span>
         <UpdateBadge />
         <span
+          className="faes-hide-narrow"
           style={{
             fontSize: 11,
             color: autoMode ? 'var(--faes-success)' : 'var(--faes-text-muted)',
@@ -110,7 +114,8 @@ export function Header({
             borderRadius: 999,
             background: autoMode ? 'rgba(53, 217, 154, 0.12)' : 'var(--faes-panel)',
             border: '1px solid var(--faes-border)',
-            whiteSpace: 'nowrap'
+            whiteSpace: 'nowrap',
+            flexShrink: 0
           }}
         >
           {autoMode ? 'Auto ON' : 'Auto OFF'}
@@ -118,7 +123,7 @@ export function Header({
       </div>
 
       {/* Global Command Palette trigger */}
-      <div style={{ flex: 1, display: 'flex', justifyContent: 'center', minWidth: 160 }}>
+      <div style={{ flex: '1 1 180px', display: 'flex', justifyContent: 'center', minWidth: 110 }}>
         <button
           type="button"
           className="cth-titlebar-nodrag"
@@ -162,13 +167,14 @@ export function Header({
         </button>
       </div>
 
-      <div className="cth-titlebar-nodrag" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      <div className="cth-titlebar-nodrag" style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
         <LimitsChip />
 
         <button
           type="button"
           onClick={() => onNavigate('swarm-office')}
           title="Open Swarm Office"
+          aria-label="Open Swarm Office"
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -188,7 +194,7 @@ export function Header({
           }}
         >
           <NavIcon name="swarm" size={14} color={activeRoute === 'swarm-office' ? 'var(--faes-purple)' : 'currentColor'} />
-          <span>Swarm Office</span>
+          <span className="faes-hide-narrow">Swarm Office</span>
         </button>
 
         <button

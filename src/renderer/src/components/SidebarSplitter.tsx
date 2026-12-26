@@ -42,6 +42,7 @@ export function SidebarSplitter({
       document.body.style.cursor = 'ew-resize';
     }
     return () => {
+      document.body.style.cursor = '';
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
