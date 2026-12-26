@@ -188,7 +188,7 @@ export function DashboardView({ skills, onNavigate, onOpenNewFloor }: DashboardV
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(155px, 1fr))',
           gap: 12
         }}
       >
@@ -240,24 +240,22 @@ export function DashboardView({ skills, onNavigate, onOpenNewFloor }: DashboardV
         />
         <MetricCard
           label="System Health"
-          value={blockedAgents.length > 0 ? 'Attention' : 'Healthy'}
+          value={blockedAgents.length > 0 || godStatus === 'failed' ? 'Attention' : 'Healthy'}
           sublabel={
             blockedAgents.length > 0
               ? `${blockedAgents.length} agent(s) blocked`
               : `Orchestrator: ${godStatus}`
           }
           icon="security"
-          tone={blockedAgents.length > 0 ? 'warning' : 'success'}
-          onClick={() => onNavigate(blockedAgents.length > 0 ? 'logs' : 'security')}
+          tone={blockedAgents.length > 0 || godStatus === 'failed' ? 'warning' : 'success'}
+          onClick={() => onNavigate(blockedAgents.length > 0 || godStatus === 'failed' ? 'logs' : 'security')}
         />
       </div>
 
       {/* Main Grid: Swarm Office Preview + Right Panel (Quick Actions & Recent Activity) */}
       <div
+        className="faes-two-col-main"
         style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1.45fr) minmax(300px, 1fr)',
-          gap: 16,
           alignItems: 'start'
         }}
       >

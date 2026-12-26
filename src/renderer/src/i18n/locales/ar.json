@@ -203,6 +203,13 @@
       "allow": "اسمح"
     },
     "title": "الإعدادات",
+    "faes": {
+      "title": "أمان وتحقق FAES",
+      "secretGuard": "حارس الأسرار FAES (اختياري)",
+      "secretGuardDesc": "يفحص التغييرات المُدرجة باستخدام أداة FAES المعتمدة قبل أوامر git commit المباشرة المعرّفة ويوقف التنفيذ عند اكتشاف أسرار أو حدوث أخطاء. معطّل افتراضيًا؛ لا يشمل أسماء git المستعارة، أو نصوص التغليف المخصصة، أو الأدوات غير Bash، أو git push.",
+      "verificationLedger": "سجل تحقق FAES (اختياري)",
+      "verificationLedgerDesc": "يتيح التحقق الصريح من بنية ملف verification-ledger.tsv وبصمات الملفات المصدرية لمشروع مصرح به باستخدام Python 3 للنظام. معطّل افتراضيًا؛ لا يعمل تلقائيًا عند كل إجراء للوكيل."
+    },
     "changeHomeTitle": "تغيير مجلد المنزل",
     "resetTitle": "إعادة تعيين كل شيء؟",
     "close": "إغلاق",
@@ -1457,7 +1464,25 @@
     "deleted": "محذوف",
     "renamed": "معاد التسمية",
     "unmerged": "غير مدموج",
-    "copyPath": "نسخ المسار"
+    "copyPath": "نسخ المسار",
+    "ledger": {
+      "verifyButton": "تحقق من السجل",
+      "verifyTitle": "التحقق من بنية verification-ledger.tsv وبصمات الملفات المصدرية",
+      "running": "جارٍ التحقق…",
+      "noRepoContext": "لا يتوفر سياق مستودع مصرح به.",
+      "ipcFailed": "فشل طلب التحقق في العملية الرئيسية.",
+      "unexpectedResponse": "تم استلام استجابة تحقق غير متوقعة.",
+      "status": {
+        "passed": "تم التحقق من السجل",
+        "failed": "فشل فحص السجل",
+        "error": "خطأ في التحقق من السجل",
+        "missing-ledger": "لم يُعثر على سجل تحقق",
+        "python-unavailable": "Python 3 غير متوفر",
+        "unauthorized": "مسار مستودع غير مصرح به",
+        "disabled": "سجل التحقق معطّل",
+        "timeout": "انتهت مهلة التحقق"
+      }
+    }
   },
   "fullscreenTerminal": {
     "showAgentList": "أظهر قائمة الوكلاء",
@@ -1536,7 +1561,14 @@
     "installFailed": "فشل التثبيت",
     "removeFailed": "تعذّرت إزالته",
     "uninstallFailed": "فشل إلغاء التثبيت",
-    "catalogUnreachable": "تعذّر الوصول إلى الفهرس"
+    "catalogUnreachable": "تعذّر الوصول إلى الفهرس",
+    "allSources": "كل المصادر",
+    "provenance": {
+      "faes": "FAES",
+      "bundled": "مضمَّن",
+      "user": "المستخدم",
+      "project": "المشروع"
+    }
   },
   "workersTab": {
     "stopping": "يتوقّف",
@@ -1644,7 +1676,7 @@
         "address": "العنوان الذي تلصقه في {{app}}",
         "secret": "السر",
         "copy": "نسخ",
-        "noEvents": "لا يجلب {{app}} أحداثًا بنفسه. لإيقاظ مكتبك منه، أضف خطّاف ويب."
+        "noEvents": "لا يجلب {{app}} أحداثًا بنفسه. لإيقاظ مكتبك من {{app}}، أضف خطّاف ويب."
       },
       "use": {
         "gh": {

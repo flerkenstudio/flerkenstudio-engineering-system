@@ -98,6 +98,29 @@ input, textarea, [contenteditable='true'] {
 .cth-tabbar { scrollbar-width: none; -ms-overflow-style: none; }
 .cth-tabbar::-webkit-scrollbar { height: 0; display: none; }
 
+@media (max-width: 1080px) {
+  .faes-hide-narrow { display: none !important; }
+}
+
+.faes-two-col-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr);
+  gap: 16px;
+}
+
+.faes-two-col-agents {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.3fr);
+  gap: 16px;
+}
+
+@media (max-width: 960px) {
+  .faes-two-col-main,
+  .faes-two-col-agents {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Same treatment for a vertical list (the fullscreen agent roster): still
    scrollable by wheel/trackpad, but the bar itself never takes a slice out of an
    already narrow rail. */
@@ -107,9 +130,9 @@ input, textarea, [contenteditable='true'] {
 /* Pixel-snapping for any rasterised content */
 canvas, img, svg { image-rendering: pixelated; image-rendering: crisp-edges; }
 
-/* Focus ring — 2px outer offset, ink */
+/* Focus ring — 2px outer offset, high-contrast purple accent in both themes */
 :focus-visible {
-  outline: 1px solid var(--cth-ink-300);
+  outline: 2px solid var(--faes-purple);
   outline-offset: 2px;
 }
 

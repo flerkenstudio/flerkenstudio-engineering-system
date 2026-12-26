@@ -2,7 +2,7 @@
 // outer side. The floor sits inside; what its art does not cover is filled with the floor's
 // background colour.
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { floorEdge, OFFICE_EDGE } from './framing';
+import { floorEdge } from './framing';
 
 /** The area inside the edge, in CSS px; `inset` is its offset from the box's top left. */
 export interface FloorInner { w: number; h: number; inset: number }
@@ -26,8 +26,8 @@ export function FloorEdge({ fill, children }: { fill: string; children: (inner: 
   const edge = floorEdge(box.w, box.h);
   const inner = { w: Math.max(0, box.w - 2 * edge.inset), h: Math.max(0, box.h - 2 * edge.inset), inset: edge.inset };
   return (
-    <div ref={boxRef} data-floor-edge style={{ position: 'relative', width: '100%', height: '100%', boxSizing: 'border-box', overflow: 'hidden', background: OFFICE_EDGE.bandColour, border: `${edge.line}px solid ${OFFICE_EDGE.lineColour}` }}>
-      <div data-floor-inner style={{ position: 'absolute', inset: edge.band, overflow: 'hidden', border: `${edge.line}px solid ${OFFICE_EDGE.lineColour}`, background: fill }}>
+    <div ref={boxRef} data-floor-edge style={{ position: 'relative', width: '100%', height: '100%', boxSizing: 'border-box', overflow: 'hidden', background: 'var(--faes-elevated)', border: `${edge.line}px solid var(--faes-border-strong)` }}>
+      <div data-floor-inner style={{ position: 'absolute', inset: edge.band, overflow: 'hidden', border: `${edge.line}px solid var(--faes-border-strong)`, background: fill }}>
         {children(inner)}
       </div>
     </div>

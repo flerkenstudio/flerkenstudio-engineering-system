@@ -55,7 +55,9 @@ export function StatusBar({ skillsCount, onNavigate }: StatusBarProps) {
         fontSize: 11,
         color: 'var(--faes-text-muted)',
         userSelect: 'none',
-        gap: 16
+        gap: 16,
+        overflow: 'hidden',
+        whiteSpace: 'nowrap'
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>

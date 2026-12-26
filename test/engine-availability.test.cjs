@@ -41,12 +41,16 @@ test('a missing engine with an installer installs on first run and does not bloc
   }
 });
 
-test('the repro: grok, antigravity and qwen are offered by the wizard but cannot install', () => {
-  const s = statusesFor([]);
+test('missing engines with no installer are classified not-installable and block onboarding', () => {
+  const noInstallerStatuses = statusesFor([]).map((row) =>
+    row.id === 'engine:grok' || row.id === 'engine:antigravity' || row.id === 'engine:qwen'
+      ? { ...row, installCommand: '' }
+      : row
+  );
   const offered = AGENT_PROVIDER_PRESETS.filter((p) => canReceiveInbox(p.id)).map((p) => p.id);
   for (const id of ['grok', 'antigravity', 'qwen']) {
     assert.ok(offered.includes(id), `${id} is on the picker`);
-    const a = classifyEngineAvailability(s, id);
+    const a = classifyEngineAvailability(noInstallerStatuses, id);
     assert.equal(a.state, 'not-installable', id);
     assert.equal(engineBlocksOnboarding(a), true, id);
     assert.equal(engineAvailabilityBadge(a), 'NOT INSTALLED');

@@ -116,9 +116,9 @@ test('content direction in components is gated, never content-sniffed', () => {
   // a block of an ENGLISH user's UI the moment an agent writes a line of
   // Arabic into it. Every site has to be behind the language gate.
   const files = [
-    'components/AddAgentModal', 'components/AgentStrip', 'components/AskMeTab',
-    'components/CommandCenterPanel', 'components/FullscreenTerminal',
-    'components/MemoryPanel', 'components/MessageQueueComposer',
+    'components/AddAgentModal', 'components/AgentStrip', 'components/AskChoices',
+    'components/AskMeTab', 'components/CommandCenterPanel', 'components/FullscreenTerminal',
+    'components/HistoryView', 'components/MemoryPanel', 'components/MessageQueueComposer',
     'components/TasksKanban', 'components/ThreadsPanel',
     'components/triggers/ContextSection', 'components/triggers/SchedulesSection',
     'components/triggers/TriggerHistoryTab'
@@ -204,6 +204,17 @@ test('no Arabic string is left as its English source', () => {
   // would make the UI wrong, not more Arabic.
   const SAME_ON_PURPOSE = new Set([
     'settings.connections.slack',            // product name
+    'settings.conn.inbound.form.typeChoice.github',   // product name
+    'settings.conn.inbound.form.typeChoice.linear',   // product name
+    'settings.conn.inbound.form.typeChoice.telegram', // product name
+    'settings.integ.sourceName.github',      // product name
+    'settings.integ.sourceName.linear',      // product name
+    'settings.integ.sourceName.telegram',    // product name
+    'settings.integ.github.title',           // product name
+    'settings.integ.linear.title',           // product name
+    'settings.integ.telegram.title',         // product name
+    'avatars.picker.cast',                   // literal cast/show proper noun ("Munder Difflin")
+    'skillsTab.provenance.faes',             // product/framework acronym ("FAES")
     'onboarding.providerBlurb.claude',       // "Claude Code — Anthropic": two product names
     'onboarding.providerBlurb.codex',
     'onboarding.providerBlurb.antigravity',
@@ -211,7 +222,8 @@ test('no Arabic string is left as its English source', () => {
     'addAgent.projectPlaceholder',           // /path/to/your/project — a filesystem path
     'onboarding.home.placeholder',           // /path/to/HarnessAgents — same
     'mcpDefaults.toggleNote',                // "{{id}}: {{state}}" — pure interpolation
-    'webhooksSection.summary'                // "{{count}} · {{state}}" — same
+    'webhooksSection.summary',               // "{{count}} · {{state}}" — same
+    'pro.limits.resetShortOn'                // "{{day}} {{time}}" — same
   ]);
   const e = pathsOf(en), a = pathsOf(ar);
   const untranslated = [];
@@ -248,10 +260,12 @@ test('inline markup and array shapes are preserved', () => {
   for (const [k, v] of e) {
     assert.equal(tags(a.get(k)), tags(v), `markup changed in ${k}`);
   }
-  const count = (o, p) => p.split('.').reduce((n, s) => n?.[s], o);
-  for (const p of ['office.errand.smoke', 'office.suckUp', 'office.gossip', 'office.cheer']) {
-    assert.equal(count(ar, p).length, count(en, p).length, `${p} changed length`);
-  }
+  const arrays = (o, p = '') => {
+    if (Array.isArray(o)) return [[p, o.length]];
+    if (o && typeof o === 'object') return Object.entries(o).flatMap(([k, v]) => arrays(v, p ? `${p}.${k}` : k));
+    return [];
+  };
+  assert.deepEqual(arrays(ar), arrays(en), 'array shapes drifted between ar and en');
 });
 
 test('the terminal setting still explains its performance cost, in every locale', () => {

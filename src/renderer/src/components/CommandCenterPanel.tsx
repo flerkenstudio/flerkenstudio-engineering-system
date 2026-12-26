@@ -237,25 +237,24 @@ export function CommandCenterPanel({ agent, fullscreen = false }: { agent: Agent
           that sometimes needs a scroll beats two rows where one is nearly empty —
           and the grid's own reason for existing (keeping wrapped rows aligned)
           stops applying the moment there is only ever one row. */}
-      <div className="cth-tabbar" style={{
+      <div role="tablist" className="cth-tabbar" style={{
         display: 'flex', gap: 4,
-        // Docked in the sidebar the panel is narrow, so tabs WRAP: a second row
-        // costs a few pixels of a tall column, while a horizontal scroll there
-        // would hide half the tabs behind a gesture with no affordance.
-        // In focus mode the panel is wide and vertical space is the scarce
-        // resource, so it stays ONE row and scrolls instead. `.cth-tabbar` in
-        // global.css already hides that scrollbar.
-        flexWrap: fullscreen ? 'nowrap' : 'wrap',
-        overflowX: fullscreen ? 'auto' : 'visible',
+        flexWrap: 'nowrap',
+        overflowX: 'auto',
+        minWidth: 0,
         padding: '6px 8px', background: 'var(--cth-cream-100)',
         borderBottom: '1px solid var(--cth-ink-700)', flexShrink: 0
       }}>
         {visibleTabs.map((tabDef) => (
           <button
             key={tabDef.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === tabDef.key}
             onClick={() => setTab(tabDef.key)}
             style={{
               whiteSpace: 'nowrap',
+              minHeight: 28,
               // grow to share any spare width (so the strip still spans the panel
               // exactly as the old grid did), never shrink below the label (a
               // squashed tab is unreadable — overflow into the scroll instead).
