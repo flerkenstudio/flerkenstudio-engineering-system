@@ -20,15 +20,19 @@ require.cache[electron] = {
   exports: { app: { getPath: () => userData } }
 };
 
+const { setOfficePaths } = loadTs('src/core/paths.ts');
+setOfficePaths({ userData: () => userData });
+
 const { readConfig, setAgentTokenCap, writeConfig } = loadTs('src/main/config.ts');
 
 test.after(() => fs.rmSync(userData, { recursive: true, force: true }));
 
 test('consecutive agent caps survive an interleaved config update', () => {
+  const repoPath = path.resolve('/workspace/project');
   writeConfig({ agentTokenCaps: { existing: 50 } });
 
   setAgentTokenCap('jim', 100);
-  writeConfig({ registeredRepos: ['/workspace/project'] });
+  writeConfig({ registeredRepos: [repoPath] });
   setAgentTokenCap('pam', 200);
 
   const config = readConfig();
@@ -37,7 +41,7 @@ test('consecutive agent caps survive an interleaved config update', () => {
     jim: 100,
     pam: 200
   });
-  assert.deepEqual(config.registeredRepos, ['/workspace/project']);
+  assert.deepEqual(config.registeredRepos, [repoPath]);
 });
 
 test('setting and clearing caps use the latest persisted map', () => {
