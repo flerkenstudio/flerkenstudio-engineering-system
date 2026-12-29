@@ -113,6 +113,9 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=4096
         run: node tools/validate-faes-packaging.cjs && npm run typecheck && npm run check:links
       - name: Focused security, Windows & provider tests
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: node --test --test-concurrency=2 test/phase1-path-auth.test.cjs test/phase2-ipc-auth.test.cjs test/phase3-fs-hardening.test.cjs test/app-key-guard.test.cjs test/provider-workflow.test.cjs test/window-show-guard.test.cjs test/windows-command-fallback.test.cjs test/win-cmd-shim.test.cjs test/renderer-sandbox.test.cjs test/skill-spector-integration.test.cjs test/skill-spector-security-hardening.test.cjs
       - name: Build & package Windows x64
         env:
