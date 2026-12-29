@@ -1,0 +1,150 @@
+name: Cross-Platform Build & Verify
+
+on:
+  workflow_dispatch:
+    inputs:
+      require_windows_signing:
+        description: 'Fail if Windows Authenticode signing credentials are missing or invalid'
+        required: false
+        type: boolean
+        default: false
+  push:
+    branches: [v4/main, 'faes/**']
+  pull_request:
+    branches: [v4/main, 'faes/**']
+
+jobs:
+  build-unix:
+    name: Build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: munder-difflin
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            dist_cmd: npx electron-builder --mac --publish never
+            artifact_glob: |
+              munder-difflin/dist/*.dmg
+              munder-difflin/dist/*.zip
+              munder-difflin/dist/*.blockmap
+          - os: ubuntu-latest
+            dist_cmd: npx electron-builder --linux --publish never
+            artifact_glob: |
+              munder-difflin/dist/*.AppImage
+    steps:
+      - name: Checkout application repository
+        uses: actions/checkout@v4
+        with:
+          path: munder-difflin
+      - name: Checkout sibling FAES skills repository
+        uses: actions/checkout@v4
+        with:
+          repository: flerkenstudio/flerkenstudio-engineering-system
+          ref: main
+          path: flerkenstudio-engineering-system
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.24.0'
+          cache: npm
+          cache-dependency-path: munder-difflin/package-lock.json
+      - name: Install dependencies from lockfile
+        run: npm ci
+      - name: Validate FAES packaging, typecheck & release links
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: node tools/validate-faes-packaging.cjs && npm run typecheck && npm run check:links
+      - name: Focused security & provider tests
+        run: node --test --test-concurrency=2 test/phase1-path-auth.test.cjs test/phase2-ipc-auth.test.cjs test/phase3-fs-hardening.test.cjs test/app-key-guard.test.cjs test/provider-workflow.test.cjs test/window-show-guard.test.cjs test/renderer-sandbox.test.cjs test/skill-spector-integration.test.cjs test/skill-spector-security-hardening.test.cjs
+      - name: Build Electron bundles
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: npm run build
+      - name: Package platform target (unsigned)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: ${{ matrix.dist_cmd }}
+      - name: Upload packaged artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: flerkenstudio-${{ matrix.os }}
+          path: ${{ matrix.artifact_glob }}
+          if-no-files-found: error
+
+  build-windows:
+    name: Build (windows-2022)
+    runs-on: windows-2022
+    defaults:
+      run:
+        working-directory: munder-difflin
+    steps:
+      - name: Checkout application repository
+        uses: actions/checkout@v4
+        with:
+          path: munder-difflin
+      - name: Checkout sibling FAES skills repository
+        uses: actions/checkout@v4
+        with:
+          repository: flerkenstudio/flerkenstudio-engineering-system
+          ref: main
+          path: flerkenstudio-engineering-system
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.24.0'
+          cache: npm
+          cache-dependency-path: munder-difflin/package-lock.json
+      - name: Enforce signing credentials when required
+        if: ${{ inputs.require_windows_signing == true }}
+        shell: pwsh
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          if (-not $env:CSC_LINK -or -not $env:CSC_KEY_PASSWORD) {
+            Write-Error 'require_windows_signing is true, but WIN_CSC_LINK or WIN_CSC_KEY_PASSWORD secret is missing.'
+            exit 1
+          }
+      - name: Install dependencies from lockfile
+        run: npm ci
+      - name: Validate FAES packaging, typecheck & release links
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: node tools/validate-faes-packaging.cjs && npm run typecheck && npm run check:links
+      - name: Focused security, Windows & provider tests
+        run: node --test --test-concurrency=2 test/phase1-path-auth.test.cjs test/phase2-ipc-auth.test.cjs test/phase3-fs-hardening.test.cjs test/app-key-guard.test.cjs test/provider-workflow.test.cjs test/window-show-guard.test.cjs test/windows-command-fallback.test.cjs test/win-cmd-shim.test.cjs test/renderer-sandbox.test.cjs test/skill-spector-integration.test.cjs test/skill-spector-security-hardening.test.cjs
+      - name: Build & package Windows x64
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: npm run build && npx electron-builder --win --publish never
+      - name: Verify Authenticode signature
+        shell: pwsh
+        env:
+          REQUIRE_SIGNING: ${{ inputs.require_windows_signing == true }}
+        run: |
+          $files = @(
+            'dist\FlerkenStudio-0.6.0-win-x64-setup.exe',
+            'dist\FlerkenStudio-0.6.0-win-x64-portable.exe',
+            'dist\win-unpacked\FlerkenStudio.exe'
+          )
+          foreach ($f in $files) {
+            $sig = Get-AuthenticodeSignature $f
+            Write-Output "$f -> Status=$($sig.Status) Subject=$($sig.SignerCertificate.Subject) Timestamp=$($sig.TimeStamperCertificate.Subject)"
+            if ($env:REQUIRE_SIGNING -eq 'true' -and $sig.Status -ne 'Valid') {
+              Write-Error "Expected Valid Authenticode signature on $f, got $($sig.Status)"
+              exit 1
+            }
+          }
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: flerkenstudio-windows-latest
+          path: |
+            munder-difflin/dist/FlerkenStudio-0.6.0-win-x64-setup.exe
+            munder-difflin/dist/FlerkenStudio-0.6.0-win-x64-setup.exe.blockmap
+            munder-difflin/dist/FlerkenStudio-0.6.0-win-x64-portable.exe
+            munder-difflin/dist/latest.yml
+          if-no-files-found: error

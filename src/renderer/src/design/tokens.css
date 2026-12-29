@@ -1,0 +1,221 @@
+/* Design tokens — mirrors tokens.ts. Update both together. */
+:root {
+  /* Base */
+  --cth-cream-50:  #FFFDF5;
+  --cth-cream-100: #FFF8E7;
+  --cth-cream-200: #F4E9C7;
+  --cth-cream-300: #E8D9A0;
+  --cth-paper-100: #FCFAF0;
+  --cth-paper-200: #F0EAD2;
+
+  /* Ink */
+  --cth-ink-900: #1A1320;
+  --cth-ink-700: #3D2E4A;
+  --cth-ink-500: #6B5878;
+  --cth-ink-300: #A899B5;
+  --cth-ink-100: #D9CFE0;
+
+  /* Accents — v0.3.4 recalibration: same hues, professional saturation.
+     The originals (#FFD93D, #FF6B6B, …) were full-saturation arcade tones that
+     read as noise at UI density; these sit in the calmer band that products
+     like Linear/Radix use — recognizable color, no glare. */
+  --cth-coral: #D96A62;       --cth-coral-light: #F3D3CD;
+  --cth-mint:  #5CA97A;       --cth-mint-light:  #D2E7DA;
+  --cth-sky:   #4F9FAF;       --cth-sky-light:   #CFE5E9;
+  --cth-lemon: #DCAB3C;       --cth-lemon-light: #F3E4BC;
+  --cth-lilac: #9482D3;       --cth-lilac-light: #E0DAF2;
+  --cth-peach: #D99168;       --cth-peach-light: #F3DACA;
+
+  /* Status — same recalibration; hue meanings unchanged */
+  --cth-status-idle:     #A199AB;
+  --cth-status-sleeping: var(--cth-status-idle);
+  --cth-status-sleeping-tint: var(--cth-status-idle-tint);
+  --cth-dot-idle:        var(--cth-status-idle);      /* 0.5.3 bug 16, see the professional blocks */
+  --cth-status-thinking: #4F9FAF;
+  --cth-status-working:  #DCAB3C;
+  --cth-dot-working:     var(--cth-status-working);
+  --cth-status-waiting:  #6D87D6;
+  --cth-status-blocked:  #D96A62;
+  --cth-status-success:  #5CA97A;
+  --cth-status-ghost:    #D9D3DE;
+  --cth-status-compacting: #8F7CC7; /* #5C — mid-/compact, "boxing up context" */
+  --cth-status-looping:    #D6903F; /* #5C — circuit-breaker armed (runaway) */
+  --cth-status-typing:     #C89838; /* unsent text on the prompt — queue is held */
+
+  /* Spacing */
+  --cth-space-0: 0px;
+  --cth-space-1: 4px;
+  --cth-space-2: 8px;
+  --cth-space-3: 12px;
+  --cth-space-4: 16px;
+  --cth-space-5: 24px;
+  --cth-space-6: 32px;
+  --cth-space-7: 48px;
+  --cth-space-8: 64px;
+
+  /* Type — v0.3.4: Press Start 2P stays as the BRAND face for small caps
+     labels; everything the user actually reads is Inter (UI) and JetBrains
+     Mono (code/terminal). Pixelify/VT323 were the main readability drag. */
+  /* Press Start 2P is latin-only by design. CJK and Arabic text in a display
+     slot falls through to a system face rather than to generic monospace. */
+  --cth-font-display: "Press Start 2P", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Geeza Pro", "Noto Naskh Arabic", "Segoe UI Historic", monospace;
+  --cth-font-ui:      "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Geeza Pro", "Noto Naskh Arabic", "Segoe UI Historic", sans-serif;
+  --cth-font-mono:    "JetBrains Mono", ui-monospace, "SF Mono", Menlo, "PingFang SC", "Microsoft YaHei", "Noto Sans Mono CJK SC", "Noto Sans CJK SC", "Geeza Pro", "Noto Naskh Arabic", "Segoe UI Historic", monospace;
+
+  /* FIGURES (v0.4.9 phase 7, founder 3 Sep 2026: "the terminal's font is used
+     for the app's figures, so the sidebar and the terminal agree").
+
+     Every NUMBER the app draws reads in the terminal's face: a queue position
+     in the composer, a token total on an agent card, a percent under a context
+     meter, a count in the rail. The reason is not decoration. Inter's digits
+     are proportional, so a figure beside a figure in Inter does not line up and
+     does not match the same figure one pane to the right, where the terminal is
+     showing it in JetBrains Mono. Two faces for one kind of fact reads as two
+     kinds of fact.
+
+     An ALIAS, not a fourth stack. Pointing it at the mono stack is the whole
+     point: xterm is handed "JetBrains Mono" first (src/renderer/src/components/
+     terminalPool.ts) and so is this, and when that stack moves both move
+     together. A second literal list here would be a promise that drifts. */
+  --cth-font-figures: var(--cth-font-mono);
+
+  /* Type scale — v0.3.4: one step tighter (Inter reads larger than Pixelify
+     at equal px, and the controls were oversized) */
+  --cth-text-display-lg: 16px;
+  --cth-text-display-md: 12px;
+  --cth-text-display-sm: 8px;
+  --cth-text-body-lg:    16px;
+  --cth-text-body-md:    14px;
+  --cth-text-body-sm:    13px;
+  --cth-text-mono-md:    14px;
+  --cth-text-mono-sm:    13px;
+
+  /* Line heights — integer multiples */
+  --cth-lh-display-lg: 24px;
+  --cth-lh-display-md: 20px;
+  --cth-lh-display-sm: 12px;
+  --cth-lh-body-lg:    24px;
+  --cth-lh-body-md:    20px;
+  --cth-lh-body-sm:    18px;
+  --cth-lh-mono:       20px;
+
+  /* Hard drop shadow — no blur, softer than before */
+  --cth-shadow-hard: 3px 3px 0 rgba(26, 19, 32, 0.14);
+
+  /* Panel borders — v0.3.4: single hairlines. The old three-layer package
+     boxed every surface in thick chrome; structure now comes from surface
+     contrast, not outlines. Dialogs keep one slightly stronger line. */
+  --cth-panel-border:          inset 0 0 0 1px var(--cth-ink-300);
+  /* Text that sits ON an accent fill (a selected tab, a filled chip). The
+     accents are LIGHT surfaces in BOTH themes, so this is dark in both — using
+     ink-900 here inverts with the theme and paints near-white on a pale accent,
+     which is the one place the theme switch actively hurts legibility. */
+  --cth-on-accent: #1A1320;
+  /* The accent names some screens read. Classic's accent is its lemon,
+     mixed from tokens the dark theme restates, so one definition serves both
+     themes. */
+  --cth-accent: var(--cth-lemon);
+  --cth-accent-hover: color-mix(in srgb, var(--cth-lemon) 80%, white);
+  --cth-accent-ink: var(--cth-on-accent);
+  --cth-accent-text: color-mix(in srgb, var(--cth-lemon) 55%, var(--cth-ink-900));
+  --cth-accent-soft: color-mix(in srgb, var(--cth-lemon) 20%, var(--cth-cream-50));
+
+  --cth-panel-border-inset:    inset 0 0 0 1px var(--cth-ink-100);
+  --cth-panel-border-terminal: inset 0 0 0 1px var(--cth-ink-300);
+  --cth-panel-border-dialog:   inset 0 0 0 1px var(--cth-ink-500);
+
+  /* FlerkenStudio FAES v4.1 Command Center tokens (light fallback) */
+  --faes-bg: #F6F7FB;
+  --faes-sidebar: #FFFFFF;
+  --faes-panel: #FFFFFF;
+  --faes-elevated: #EEF1F8;
+  --faes-purple: #7C3AED;
+  --faes-purple-soft: rgba(124, 58, 237, 0.12);
+  --faes-blue: #2563EB;
+  --faes-blue-soft: rgba(37, 99, 235, 0.12);
+  --faes-success: #16A34A;
+  --faes-warning: #D97706;
+  --faes-error: #DC2626;
+  --faes-text: #0F172A;
+  --faes-text-muted: #475569;
+  --faes-border: rgba(15, 23, 42, 0.12);
+  --faes-border-strong: rgba(15, 23, 42, 0.22);
+  --faes-radius-sm: 6px;
+  --faes-radius-md: 10px;
+  --faes-radius-lg: 14px;
+}
+
+/* ── Dark theme (FlerkenStudio FAES v4.1 Engineering Command Center) ──────── */
+:root[data-cth-theme='dark'] {
+  /* Base surfaces */
+  --cth-cream-50:  #0B0D18;   /* main background */
+  --cth-cream-100: #111426;   /* sidebar / primary shell */
+  --cth-cream-200: #171B2B;   /* panel background */
+  --cth-cream-300: #20253A;   /* elevated cards */
+  --cth-paper-100: #171B2B;   /* cards, inputs, terminals */
+  --cth-paper-200: #20253A;
+
+  /* Ink → crisp off-white text ramp */
+  --cth-ink-900: #F4F5FF;   /* primary text */
+  --cth-ink-700: #D3D8EE;   /* secondary high-contrast text */
+  --cth-ink-500: #A5ABC1;   /* secondary / muted text */
+  --cth-ink-300: #343B5C;   /* structural borders */
+  --cth-ink-100: #232942;   /* subtle dividers */
+
+  /* Accents */
+  --cth-coral: #FF647C;       --cth-mint:  #35D99A;
+  --cth-sky:   #438CFF;       --cth-lemon: #F4B860;
+  --cth-lilac: #9B5CFF;       --cth-peach: #F49E60;
+
+  /* Accent "-light" fills */
+  --cth-coral-light: rgba(255, 100, 124, 0.16);
+  --cth-mint-light:  rgba(53, 217, 154, 0.16);
+  --cth-sky-light:   rgba(67, 140, 255, 0.16);
+  --cth-lemon-light: rgba(244, 184, 96, 0.16);
+  --cth-lilac-light: rgba(155, 92, 255, 0.18);
+  --cth-peach-light: rgba(244, 158, 96, 0.16);
+
+  /* Primary accent overrides for dark mode */
+  --cth-on-accent: #FFFFFF;
+  --cth-accent: #9B5CFF;
+  --cth-accent-hover: #AE78FF;
+  --cth-accent-ink: #FFFFFF;
+  --cth-accent-text: #CBB2FF;
+  --cth-accent-soft: rgba(155, 92, 255, 0.18);
+
+  /* Status */
+  --cth-status-idle:       #7B829E;
+  --cth-dot-idle:          var(--cth-status-idle);
+  --cth-status-thinking:   #438CFF;
+  --cth-status-working:    #35D99A;
+  --cth-dot-working:       var(--cth-status-working);
+  --cth-status-waiting:    #9B5CFF;
+  --cth-status-blocked:    #FF647C;
+  --cth-status-success:    #35D99A;
+  --cth-status-ghost:      #5E6582;
+  --cth-status-compacting: #9B5CFF;
+  --cth-status-looping:    #F4B860;
+  --cth-status-typing:     #F4B860;
+
+  --cth-shadow-hard: 0 8px 24px rgba(4, 6, 14, 0.45);
+
+  /* FlerkenStudio FAES v4.1 Command Center semantic tokens */
+  --faes-bg: #0B0D18;
+  --faes-sidebar: #111426;
+  --faes-panel: #171B2B;
+  --faes-elevated: #20253A;
+  --faes-purple: #9B5CFF;
+  --faes-purple-soft: rgba(155, 92, 255, 0.16);
+  --faes-blue: #438CFF;
+  --faes-blue-soft: rgba(67, 140, 255, 0.16);
+  --faes-success: #35D99A;
+  --faes-warning: #F4B860;
+  --faes-error: #FF647C;
+  --faes-text: #F4F5FF;
+  --faes-text-muted: #A5ABC1;
+  --faes-border: rgba(165, 171, 193, 0.14);
+  --faes-border-strong: rgba(165, 171, 193, 0.28);
+  --faes-radius-sm: 6px;
+  --faes-radius-md: 10px;
+  --faes-radius-lg: 14px;
+}
