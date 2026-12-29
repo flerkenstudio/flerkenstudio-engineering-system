@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### FAES v4: NVIDIA SkillSpector Integration
+- Added optional, isolated [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector) (`v2.14.0`, pinned commit `c41a67a6e4a1832d0af964e4880f3f930863f602`, Apache-2.0) security scanning via `src/main/security/skill-spector/` and `src/shared/skillScan.ts`.
+- Integrated static-only (`--no-llm`) default scanning, optional offline/enhanced LLM modes, 0–100 risk scoring, JSON/Markdown/SARIF export, reversible baseline exceptions, and configurable pre-install gating into `SkillsTab.tsx`, `SettingsModal.tsx`, and `src/main/skills.ts`.
+- Preserved all 46 existing skills (29 FAES + 17 Munder Difflin) and both FAES helper scripts with zero duplication.
+
 ### 0.6.0: the engine catches up
 
 - **The engine of 0.5.10.** Mail and wake, temps, compaction by size, a clear when an agent

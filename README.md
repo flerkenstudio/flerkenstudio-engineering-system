@@ -50,6 +50,7 @@ FlerkenStudio Engineering System (FAES) v4.1 is an AI Engineering Command Center
 - **46 Bundled Skills:** **29 canonical FAES skills** (core engineering, design/WCAG 2.2 accessibility, security, and verified engineering) + **17 Munder Difflin skills**, inspectable in the **Skills** tab with provenance tracking (`faes`, `bundled`, `user`, `project`).
 - **Opt-In Secret Guard (`faesSecretGuard`):** Staged `git commit` secret scanner (`faes-secret-guard.mjs`) wired into `PreToolUse` hooks with output redaction and fail-closed behavior (disabled by default).
 - **Opt-In Verification Ledger (`faesVerificationLedger`):** Manual verification runner (`verify-ledger.py`) integrated into the **Git** tab (disabled by default).
+- **Optional Skill Security Scanning (NVIDIA SkillSpector):** Isolated pre-install and on-demand static security scanning (`--no-llm` default, AST/YARA/taint/MCP/OSV checks, 0–100 risk score, JSON/Markdown/SARIF export, and reversible baseline exceptions) integrated into the **Skills** tab and **Settings**.
 - **Security-First IPC:** Chromium renderer sandbox, `contextIsolation: true`, `nodeIntegration: false`, trusted IPC sender validation, 5-scope `PathAuthorizer`, and `DialogGrantStore` ownership checks.
 
 ---
@@ -152,6 +153,7 @@ FAES v4 gratefully acknowledges and credits every creator, contributor, and open
 | Credit | Contribution |
 |---|---|
 | [Chaitanya Giri](https://github.com/chaitanyagiri) / [Munder Difflin](https://github.com/chaitanyagiri/munder-difflin) ([HarnessMD/munder-difflin](https://github.com/HarnessMD/munder-difflin)) & [Contributors](./CONTRIBUTORS.md) | Desktop runtime foundation (`Munder Difflin Classic`, MIT), Swarm Office, Hive protocol, PTY/terminal orchestration, and multi-provider UI. |
+| [NVIDIA Corporation](https://github.com/NVIDIA) / [SkillSpector](https://github.com/NVIDIA/SkillSpector) | Optional AI agent skill security scanner (`v2.14.0`, pinned commit `c41a67a6e4a1832d0af964e4880f3f930863f602`, Apache-2.0) invoked out-of-process for pre-install and on-demand skill analysis. |
 | [Andrej Karpathy](https://github.com/karpathy) / [multica-ai Karpathy-inspired guidelines](https://github.com/multica-ai/andrej-karpathy-skills) | Inspiration for disciplined implementation, simplicity, surgical edits, and goal-driven verification (`karpathy-guidelines`). |
 | [Dietrich Gebert](https://github.com/DietrichGebert) / [Ponytail](https://github.com/DietrichGebert/ponytail) | Inspiration for the simplicity-first decision ladder, review/audit structure, shortcut tracking, and measured-impact discipline (`ponytail` suite). |
 | [Affaan Mustafa](https://github.com/affaan-m) / [Everything Claude Code (ECC)](https://github.com/affaan-m/ECC) | Official ECC integration target (`ecc-universal@2.2.3`). |

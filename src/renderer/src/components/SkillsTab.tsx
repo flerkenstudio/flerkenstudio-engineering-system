@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { skillInstallError } from './skillInstallError';
 import { PixelButton } from './PixelButton';
 import type { LocalSkill, CatalogSkill } from '../../../preload';
+import type { SkillScanMode, SkillScanReport, SkillSpectorRuntimeStatus } from '@shared/skillScan';
 import { ContextualTip } from './ContextualTip';
 
 type Mode = 'installed' | 'browse';
@@ -50,10 +51,17 @@ export function SkillsTab({ agentCwd }: { agentCwd?: string }) {
   const [busy, setBusy] = useState(false);
   /** Per-row action state, keyed by catalog url / local path. Keeps one row's
    *  spinner or error from being mistaken for the whole tab failing. */
-  const [action, setAction] = useState<Record<string, { busy?: boolean; error?: string; done?: string }>>({});
+  const [action, setAction] = useState<Record<string, { busy?: boolean; error?: string; done?: string; gateReport?: SkillScanReport }>>({});
   /** Uninstall is destructive, so it is two clicks: the first arms this, the
    *  second does it. No modal — the row itself becomes the confirmation. */
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [scannerStatus, setScannerStatus] = useState<SkillSpectorRuntimeStatus | null>(null);
+  const [scanMode, setScanMode] = useState<SkillScanMode>('static');
+  const [scanBusyPath, setScanBusyPath] = useState<string | null>(null);
+  const [activeScanId, setActiveScanId] = useState<string | null>(null);
+  const [scanReports, setScanReports] = useState<Record<string, SkillScanReport>>({});
+  const [reviewedFindings, setReviewedFindings] = useState<Record<string, boolean>>({});
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
 
   const loadLocal = useCallback(async () => {
     try { setLocal(await window.cth.skillsLocal(agentCwd)); } catch { setLocal([]); }
@@ -72,6 +80,9 @@ export function SkillsTab({ agentCwd }: { agentCwd?: string }) {
   }, [t]);
 
   useEffect(() => { void loadLocal(); }, [loadLocal]);
+  useEffect(() => {
+    void window.cth.skillScanStatus?.().then(setScannerStatus).catch(() => {});
+  }, []);
   // The catalog is fetched only when the user actually opens Browse — no network
   // call for someone who just wanted to see what is installed.
   useEffect(() => { if (mode === 'browse' && catalog === null) void loadCatalog(); }, [mode, catalog, loadCatalog]);
@@ -122,19 +133,66 @@ export function SkillsTab({ agentCwd }: { agentCwd?: string }) {
       s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q)).length;
   }, [catalog, owner, category, q]);
 
-  const install = async (c: CatalogSkill) => {
+  const install = async (c: CatalogSkill, allowOverride = false) => {
     setAction((a) => ({ ...a, [c.url]: { busy: true } }));
     try {
-      const res = await window.cth.skillsInstall(c.url, c.name);
+      const res = await window.cth.skillsInstall(c.url, c.name, allowOverride);
       if (res.ok) {
         setAction((a) => ({ ...a, [c.url]: { done: t('skillsTab.installed') } }));
         void loadLocal(); // the installed pane must reflect it immediately
       } else {
-        setAction((a) => ({ ...a, [c.url]: { error: skillInstallError(t, res, t('skillsTab.installFailed')) } }));
+        setAction((a) => ({
+          ...a,
+          [c.url]: {
+            error: skillInstallError(t, res, t('skillsTab.installFailed')),
+            gateReport: res.scanReport
+          }
+        }));
       }
     } catch (e) {
       setAction((a) => ({ ...a, [c.url]: { error: e instanceof Error ? e.message : t('skillsTab.installFailed') } }));
     }
+  };
+
+  const runSkillScan = async (skillPath: string) => {
+    setScanBusyPath(skillPath);
+    setExportNotice(null);
+    try {
+      const report = await window.cth.skillScanRun(skillPath, scanMode);
+      setActiveScanId(report.scanId);
+      setScanReports((prev) => ({ ...prev, [skillPath]: report }));
+    } catch (e) {
+      setExportNotice(e instanceof Error ? e.message : 'Scan failed');
+    } finally {
+      setScanBusyPath(null);
+      setActiveScanId(null);
+    }
+  };
+
+  const scanAllShown = async () => {
+    for (const sk of shownLocal) {
+      await runSkillScan(sk.path);
+    }
+  };
+
+  const exportScan = async (report: SkillScanReport, format: 'json' | 'markdown' | 'sarif') => {
+    try {
+      const content = await window.cth.skillScanExport(report, format);
+      await navigator.clipboard?.writeText(content);
+      setExportNotice(`Copied ${format.toUpperCase()} report (${report.skillName}) to clipboard.`);
+    } catch {
+      setExportNotice(`Prepared ${format.toUpperCase()} report (${report.skillName}).`);
+    }
+  };
+
+  const addBaselineException = async (skillName: string, ruleId: string, file: string, skillPath: string) => {
+    await window.cth.skillScanBaselineAdd({
+      skillName,
+      ruleId,
+      file,
+      reason: 'Reviewed and approved by user in Skills tab'
+    });
+    await runSkillScan(skillPath);
   };
 
   const uninstall = async (sk: LocalSkill) => {
@@ -258,6 +316,79 @@ export function SkillsTab({ agentCwd }: { agentCwd?: string }) {
         <ContextualTip tipId="skills" />
       </div>
 
+      {/* NVIDIA SkillSpector Security Overview & Scan Controls */}
+      <div
+        data-skill-security-bar
+        style={{
+          margin: '6px 10px 0',
+          padding: '8px 10px',
+          background: 'var(--cth-cream-200)',
+          boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 6,
+          fontSize: 11.5
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <strong style={{ fontFamily: 'var(--cth-font-display)', fontSize: 9.5 }}>
+            SKILL SECURITY
+          </strong>
+          <span style={{ color: 'var(--cth-ink-700)' }}>
+            {scannerStatus?.available
+              ? `SkillSpector ${scannerStatus.version ?? scannerStatus.pinnedVersion} (${scannerStatus.runtimeKind})`
+              : 'Scanner not provisioned (optional)'}
+          </span>
+          <span style={{ color: 'var(--cth-ink-500)' }}>
+            · Scanned: {Object.keys(scanReports).length}
+            {' · '}Findings: {Object.values(scanReports).filter((r) => r.findings.some((f) => !f.suppressedByBaseline)).length}
+            {' · '}High/Crit: {Object.values(scanReports).filter((r) => r.findings.some((f) => !f.suppressedByBaseline && (f.severity === 'critical' || f.severity === 'high'))).length}
+          </span>
+          <div style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center' }}>
+            <select
+              aria-label="Skill scan mode"
+              value={scanMode}
+              onChange={(e) => setScanMode(e.target.value as SkillScanMode)}
+              style={{
+                padding: '2px 6px',
+                background: 'var(--cth-paper-100)',
+                color: 'var(--cth-ink-900)',
+                border: 'none',
+                boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)',
+                fontSize: 11
+              }}
+            >
+              <option value="static">Static only (--no-llm)</option>
+              <option value="offline">Offline</option>
+              <option value="enhanced">Enhanced (LLM opt-in)</option>
+            </select>
+            {scanBusyPath ? (
+              <PixelButton
+                variant="destructive"
+                size="sm"
+                onClick={() => { if (activeScanId) void window.cth.skillScanCancel(activeScanId); }}
+              >
+                Cancel scan
+              </PixelButton>
+            ) : (
+              mode === 'installed' && (
+                <PixelButton
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void scanAllShown()}
+                  disabled={shownLocal.length === 0}
+                >
+                  Scan all
+                </PixelButton>
+              )
+            )}
+          </div>
+        </div>
+        {exportNotice && (
+          <div style={{ fontSize: 11, color: 'var(--cth-mint)' }}>{exportNotice}</div>
+        )}
+      </div>
+
       {/* Body */}
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 10 }}>
         {mode === 'installed' ? (
@@ -294,6 +425,14 @@ export function SkillsTab({ agentCwd }: { agentCwd?: string }) {
                     color: 'var(--cth-ink-500)', wordBreak: 'break-all'
                   }}>{s.path}</div>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <button
+                      onClick={() => void runSkillScan(s.path)}
+                      disabled={scanBusyPath === s.path}
+                      data-skill-scan={s.name}
+                      style={actionBtn('quiet')}
+                    >
+                      {scanBusyPath === s.path ? 'Scanning…' : 'Scan'}
+                    </button>
                     <button onClick={() => void window.cth.skillsReveal(s.path)} style={actionBtn('quiet')}>
                       {t('skillsTab.openFolder')}
                     </button>
@@ -322,6 +461,60 @@ export function SkillsTab({ agentCwd }: { agentCwd?: string }) {
                       <span style={{ fontSize: 11, color: 'var(--cth-coral)' }}>{action[s.path]?.error}</span>
                     )}
                   </div>
+                  {scanReports[s.path] && (() => {
+                    const rep = scanReports[s.path];
+                    return (
+                      <div
+                        data-skill-scan-result={s.name}
+                        style={{
+                          marginTop: 4, padding: 8,
+                          background: 'var(--cth-cream-100)',
+                          boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)',
+                          fontSize: 11.5, display: 'flex', flexDirection: 'column', gap: 6
+                        }}
+                      >
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                          <strong>{rep.recommendation}</strong>
+                          <span>Risk: {rep.riskScore ?? 'N/A'}/100</span>
+                          <span>Completeness: {rep.analysisCompleteness} ({rep.supplyChainCoverage})</span>
+                          <div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
+                            <button onClick={() => void exportScan(rep, 'json')} style={actionBtn('quiet')}>JSON</button>
+                            <button onClick={() => void exportScan(rep, 'markdown')} style={actionBtn('quiet')}>MD</button>
+                            <button onClick={() => void exportScan(rep, 'sarif')} style={actionBtn('quiet')}>SARIF</button>
+                          </div>
+                        </div>
+                        {rep.error && <div style={{ color: 'var(--cth-coral)' }}>{rep.error}</div>}
+                        {rep.findings.map((f) => (
+                          <div key={f.id} style={{ padding: '4px 6px', background: 'var(--cth-paper-100)', boxShadow: 'inset 0 0 0 1px var(--cth-ink-100)' }}>
+                            <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                              <strong>[{f.severity.toUpperCase()}] {f.ruleId}</strong>
+                              <span style={{ color: 'var(--cth-ink-500)' }}>{f.file}{f.line ? `:${f.line}` : ''}</span>
+                              {f.suppressedByBaseline && <Chip text="BASELINED" />}
+                              {reviewedFindings[f.id] && <Chip text="REVIEWED" tone="accent" />}
+                            </div>
+                            <div style={{ color: 'var(--cth-ink-700)', marginTop: 2 }}>{f.description}</div>
+                            <div style={{ color: 'var(--cth-ink-500)', marginTop: 2 }}>Fix: {f.recommendation}</div>
+                            <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
+                              <button
+                                onClick={() => setReviewedFindings((r) => ({ ...r, [f.id]: !r[f.id] }))}
+                                style={actionBtn('quiet')}
+                              >
+                                {reviewedFindings[f.id] ? 'Unmark reviewed' : 'Mark reviewed'}
+                              </button>
+                              {!f.suppressedByBaseline && (
+                                <button
+                                  onClick={() => void addBaselineException(rep.skillName, f.ruleId, f.file, s.path)}
+                                  style={actionBtn('quiet')}
+                                >
+                                  Allow baseline
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
                 );
               })}
@@ -373,6 +566,22 @@ export function SkillsTab({ agentCwd }: { agentCwd?: string }) {
                       <span style={{ fontSize: 11, color: 'var(--cth-coral)', flex: 1, minWidth: 0 }}>
                         {action[s.url]?.error}
                       </span>
+                    )}
+                    {action[s.url]?.gateReport && (
+                      <div style={{ width: '100%', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 4 }}>
+                        <span style={{ fontSize: 11, color: 'var(--cth-ink-700)' }}>
+                          Scan verdict: {action[s.url]?.gateReport?.recommendation} ({action[s.url]?.gateReport?.riskScore ?? 'N/A'}/100)
+                        </span>
+                        <button onClick={() => void install(s, true)} style={actionBtn('danger')}>
+                          Install anyway
+                        </button>
+                        <button
+                          onClick={() => setAction((a) => { const n = { ...a }; delete n[s.url]; return n; })}
+                          style={actionBtn('quiet')}
+                        >
+                          Reject
+                        </button>
+                      </div>
                     )}
                   </div>
                 </div>

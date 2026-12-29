@@ -34,6 +34,7 @@ import { McpDefaultsSettings } from './McpDefaultsSettings';
 import { AgentMcpGrants } from './AgentMcpGrants';
 import { ContextualTip } from './ContextualTip';
 import { applyTutorialAction } from '@shared/onboardingTutorial';
+import type { SkillScanPolicy, SkillSpectorRuntimeStatus } from '@shared/skillScan';
 
 export interface SettingsModalProps {
   config: HarnessConfig;
@@ -140,6 +141,39 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
     if (next === faesVerificationLedgerSaved) draft.unstage(['faesVerificationLedger']);
     else draft.stage({ faesVerificationLedger: next });
   };
+
+  const skillScanPolicySaved: SkillScanPolicy = config.skillScanPolicy ?? 'required-for-imports';
+  const skillScanPolicy = draft.value<SkillScanPolicy>('skillScanPolicy', skillScanPolicySaved);
+  const setSkillScanPolicy = (next: SkillScanPolicy): void => {
+    if (next === skillScanPolicySaved) draft.unstage(['skillScanPolicy']);
+    else draft.stage({ skillScanPolicy: next });
+  };
+
+  const skillScanLlmOptInSaved = config.skillScanLlmOptIn === true;
+  const skillScanLlmOptIn = draft.value<boolean>('skillScanLlmOptIn', skillScanLlmOptInSaved);
+  const toggleSkillScanLlmOptIn = (): void => {
+    const next = !skillScanLlmOptIn;
+    if (next === skillScanLlmOptInSaved) draft.unstage(['skillScanLlmOptIn']);
+    else draft.stage({ skillScanLlmOptIn: next });
+  };
+
+  const [skillScanRuntime, setSkillScanRuntime] = useState<SkillSpectorRuntimeStatus | null>(null);
+  const [skillScanChecking, setSkillScanChecking] = useState(false);
+  const refreshSkillScanRuntime = async (): Promise<void> => {
+    if (!window.cth?.skillScanStatus) return;
+    setSkillScanChecking(true);
+    try {
+      const status = await window.cth.skillScanStatus();
+      setSkillScanRuntime(status);
+    } catch {
+      // keep existing status
+    } finally {
+      setSkillScanChecking(false);
+    }
+  };
+  useEffect(() => {
+    void refreshSkillScanRuntime();
+  }, []);
 
   // ─── v0.3.4 redesign: settings that were onboarding-trapped or UI-less ────
   const cfgX = config as HarnessConfig & {
@@ -1021,6 +1055,83 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                             <PixelButton variant={faesVerificationLedger ? 'primary' : 'secondary'} size="sm" onClick={toggleFaesVerificationLedger}>
                               {faesVerificationLedger ? t('common.on') : t('common.off')}
                             </PixelButton>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                              <span style={{ fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-900)' }}>
+                                {t('settings.faes.skillScanPolicy', 'Skill Security Gate (NVIDIA SkillSpector)')}
+                              </span>
+                              <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
+                                {t('settings.faes.skillScanPolicyDesc', 'Require static security scanning before activating imported third-party skills.')}
+                              </span>
+                            </div>
+                            <select
+                              aria-label="Skill security gate policy"
+                              value={skillScanPolicy}
+                              onChange={(e) => setSkillScanPolicy(e.target.value as SkillScanPolicy)}
+                              style={{ ...slackInputStyle, width: 175 }}
+                            >
+                              <option value="required-for-imports">Required for imports</option>
+                              <option value="advisory">Advisory only</option>
+                              <option value="off">Off</option>
+                            </select>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                              <span style={{ fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-900)' }}>
+                                {t('settings.faes.skillScanLlmOptIn', 'SkillSpector Enhanced LLM Analysis')}
+                              </span>
+                              <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
+                                {t('settings.faes.skillScanLlmOptInDesc', 'Opt-in only: transmits eligible skill file contents to your configured SKILLSPECTOR_PROVIDER (may incur API costs). Static deterministic findings are always kept.')}
+                              </span>
+                            </div>
+                            <PixelButton variant={skillScanLlmOptIn ? 'primary' : 'secondary'} size="sm" onClick={toggleSkillScanLlmOptIn}>
+                              {skillScanLlmOptIn ? t('common.on') : t('common.off')}
+                            </PixelButton>
+                          </div>
+                          <div style={{
+                            marginTop: 4,
+                            padding: '10px 12px',
+                            background: 'var(--cth-surface-100)',
+                            border: '1px solid var(--cth-ink-300)',
+                            borderRadius: 6,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 6
+                          }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--cth-ink-900)' }}>
+                                  SkillSpector Runtime: {skillScanRuntime ? (skillScanRuntime.available ? `Ready (${skillScanRuntime.runtimeKind})` : 'Unavailable (fail-closed)') : 'Checking...'}
+                                </span>
+                                <span style={{ fontSize: 11, color: 'var(--cth-ink-500)' }}>
+                                  Scanner: {skillScanRuntime?.version ? `v${skillScanRuntime.version}` : 'not detected'} (pinned v{skillScanRuntime?.pinnedVersion ?? '2.14.0'})
+                                  {' · '}Python: {skillScanRuntime?.pythonVersion ? `v${skillScanRuntime.pythonVersion}` : 'not detected'}
+                                  {' · '}WSL2 fallback: {skillScanRuntime?.wslAvailable ? 'available' : 'not detected'}
+                                </span>
+                                {skillScanRuntime?.executablePath && (
+                                  <span style={{ fontSize: 11, color: 'var(--cth-ink-500)', wordBreak: 'break-all' }}>
+                                    Path: {skillScanRuntime.executablePath}
+                                  </span>
+                                )}
+                              </div>
+                              <PixelButton variant="secondary" size="sm" onClick={() => void refreshSkillScanRuntime()} disabled={skillScanChecking}>
+                                {skillScanChecking ? 'Checking...' : 'Check Runtime'}
+                              </PixelButton>
+                            </div>
+                            {skillScanRuntime && !skillScanRuntime.available && (
+                              <div style={{ fontSize: 11, lineHeight: '16px', color: 'var(--cth-ink-500)', borderTop: '1px solid var(--cth-ink-200)', paddingTop: 6 }}>
+                                <div style={{ color: 'var(--cth-ink-900)', marginBottom: 2 }}>
+                                  Manual isolated Python 3.12 setup (nothing is downloaded automatically):
+                                </div>
+                                <code style={{ display: 'block', fontSize: 11, padding: '4px 6px', background: 'var(--cth-surface-50)', borderRadius: 4, wordBreak: 'break-all' }}>
+                                  {`py -3.12 -m venv "${skillScanRuntime.recommendedVenvPath ? skillScanRuntime.recommendedVenvPath.replace(/[\\/](Scripts|bin)[\\/][^\\/]+$/, '') : '%APPDATA%\\munder-difflin\\skillspector-venv'}" && "<venv>\\Scripts\\pip.exe" install "skillspector==${skillScanRuntime.pinnedVersion}"`}
+                                </code>
+                                <div style={{ marginTop: 4 }}>
+                                  Running pip contacts PyPI to install SkillSpector (Apache-2.0). Static scans run locally; dependency checks may query OSV.dev unless Offline mode is selected.
+                                </div>
+                              </div>
+                            )}
                           </div>
                         </div>
                       </div>

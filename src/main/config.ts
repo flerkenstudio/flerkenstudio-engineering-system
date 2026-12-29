@@ -35,6 +35,7 @@ import {
 } from '../shared/triggers';
 import { sanitizeSwitchClear } from '../shared/switchClear';
 import { normalizeOnboardingTutorialState, type OnboardingTutorialState } from '../shared/onboardingTutorial';
+import type { SkillScanPolicy } from '../shared/skillScan';
 
 /** A recurring auto-dispatched mission fired on an interval by the scheduler. */
 export interface ScheduledMission {
@@ -212,6 +213,12 @@ export interface HarnessConfig {
   /** Opt-in Phase 4D.4: allow explicit user-initiated `verify-ledger.py` checks
    *  via `faes:verifyLedger`. Default false. */
   faesVerificationLedger?: boolean;
+  /** NVIDIA SkillSpector pre-install policy ('required-for-imports' | 'advisory' | 'off'). */
+  skillScanPolicy?: SkillScanPolicy;
+  /** Explicit opt-in for SkillSpector enhanced LLM semantic analysis (default false). */
+  skillScanLlmOptIn?: boolean;
+  /** Optional local OSV database directory for offline SC4 lookups. */
+  skillScanOsvDbPath?: string;
   /** When true, new agents are spawned with --permission-mode bypassPermissions. */
   autoMode: boolean;
   /** May the orchestrator ("Michael") spin up agents on its own?
@@ -1067,6 +1074,17 @@ export function writeConfig(patch: Partial<HarnessConfig>): HarnessConfig {
   if (patch.projectOrder !== undefined) next.projectOrder = normalizeAgentOrder(patch.projectOrder);
   if (patch.onboardingTutorial !== undefined) {
     next.onboardingTutorial = normalizeOnboardingTutorialState(patch.onboardingTutorial);
+  }
+  if (patch.skillScanPolicy !== undefined) {
+    next.skillScanPolicy =
+      patch.skillScanPolicy === 'required-for-imports' ||
+      patch.skillScanPolicy === 'advisory' ||
+      patch.skillScanPolicy === 'off'
+        ? patch.skillScanPolicy
+        : 'required-for-imports';
+  }
+  if (patch.skillScanLlmOptIn !== undefined) {
+    next.skillScanLlmOptIn = patch.skillScanLlmOptIn === true;
   }
   return saved(next);
 }

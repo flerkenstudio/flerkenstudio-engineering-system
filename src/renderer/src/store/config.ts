@@ -16,6 +16,7 @@ import type {
 } from '@shared/triggers';
 import type { TaskHygieneConfig } from '@shared/taskHygiene';
 import type { OnboardingTutorialState } from '@shared/onboardingTutorial';
+import type { SkillScanPolicy } from '@shared/skillScan';
 import type { SlackMode, SlackTriage } from '@shared/slackMode';
 import { modelLabel } from '@shared/engine';
 import modelCatalog from '@shared/modelCatalog.json';
@@ -79,6 +80,9 @@ export interface HarnessConfig {
   faesSecretGuard?: boolean;
   /** Opt-in Phase 4D.4: explicit user-initiated verify-ledger.py checks. Default false. */
   faesVerificationLedger?: boolean;
+  skillScanPolicy?: SkillScanPolicy;
+  skillScanLlmOptIn?: boolean;
+  skillScanOsvDbPath?: string;
   autoMode: boolean;
   /** May the orchestrator ("Michael") spin up agents on its own? Default FALSE,
    *  so an absent value reads as off. Mirrors src/main/config.ts. */

@@ -26,6 +26,7 @@ import { join, basename, dirname, resolve, sep, isAbsolute } from 'node:path';
 import { homedir } from 'node:os';
 import { getBytes, getText } from './fetchText';
 import { isDeviceNamespacePath, isSameOrInsideCanonical, isUncPath, normalizeForCompare } from '../core/canonicalPath';
+import type { SkillScanReport } from '../shared/skillScan';
 
 export const CANONICAL_FAES_SKILLS: readonly string[] = [
   'accessibility-review',
@@ -645,13 +646,14 @@ export interface InstallSkillDeps {
   listDir?: (path: string) => Promise<GhEntry[]>;
   fetchBytes?: (url: string, opts: { maxBytes: number }) => Promise<Buffer>;
   root?: string;
+  preActivateScan?: (stagedDir: string) => Promise<{ allow: boolean; reason?: string; scanReport?: SkillScanReport }>;
 }
 
 export async function installSkill(
   entryUrl: string,
   entryName: string,
   deps: InstallSkillDeps = {}
-): Promise<{ ok: true; path: string } | { ok: false; error: string; unsupported?: boolean; code?: SkillInstallRefusal; detail?: SkillRefusalDetail }> {
+): Promise<{ ok: true; path: string } | { ok: false; error: string; unsupported?: boolean; code?: SkillInstallRefusal; detail?: SkillRefusalDetail; scanReport?: SkillScanReport }> {
   const source = await resolveSourceUrl(entryUrl);
   if (!source) {
     return { ok: false, unsupported: true, error: 'No downloadable source — open Learn more to install it by hand.' };
@@ -756,6 +758,17 @@ export async function installSkill(
       const f: { error: string; code?: SkillInstallRefusal; detail?: SkillRefusalDetail } = failure;
       dropStaging();
       return { ok: false, error: f.error, code: f.code, detail: f.detail };
+    }
+    if (deps.preActivateScan) {
+      const gate = await deps.preActivateScan(staging);
+      if (!gate.allow) {
+        dropStaging();
+        return {
+          ok: false,
+          error: gate.reason ?? 'Skill blocked by security scan policy.',
+          ...(gate.scanReport ? { scanReport: gate.scanReport } : {})
+        };
+      }
     }
     // Into place. Somebody else may have finished first while this one was
     // downloading: theirs stays, ours goes, and nothing of theirs is touched.

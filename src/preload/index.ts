@@ -3,6 +3,13 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'ele
 import type { AttachWant } from '../shared/attachDialog';
 import type { AgentProvider } from '../shared/agentProvider';
 import type { OnboardingTutorialState } from '../shared/onboardingTutorial';
+import type {
+  SkillScanBaselineEntry,
+  SkillScanMode,
+  SkillScanPolicy,
+  SkillScanReport,
+  SkillSpectorRuntimeStatus
+} from '../shared/skillScan';
 import type { SubmitResult } from '../shared/providerAutomation';
 import type { CliMissingState } from '../shared/cliMissing';
 import type { CliSetupState } from '../shared/cliSetup';
@@ -308,6 +315,9 @@ export interface HarnessConfig {
   faesSecretGuard?: boolean;
   /** Opt-in Phase 4D.4: explicit user-initiated verify-ledger.py checks. Default false. */
   faesVerificationLedger?: boolean;
+  skillScanPolicy?: SkillScanPolicy;
+  skillScanLlmOptIn?: boolean;
+  skillScanOsvDbPath?: string;
   autoMode: boolean;
   /** May the orchestrator start agents on its own? Default false. Mirrors
    *  src/main/config.ts; written by Settings and the orchestrator's screen. */
@@ -1199,9 +1209,23 @@ const api = {
   }> => ipcRenderer.invoke('skills:catalog', force),
   /** Install a catalog skill into ~/.claude/skills. `unsupported` distinguishes
    *  "there is no downloadable source" from "the download failed". */
-  skillsInstall: (url: string, name: string): Promise<
-    { ok: true; path: string } | { ok: false; error: string; unsupported?: boolean; code?: string; detail?: Record<string, string | number> }
-  > => ipcRenderer.invoke('skills:install', url, name),
+  skillsInstall: (url: string, name: string, allowOverride?: boolean): Promise<
+    { ok: true; path: string } | { ok: false; error: string; unsupported?: boolean; code?: string; detail?: Record<string, string | number>; scanReport?: SkillScanReport }
+  > => ipcRenderer.invoke('skills:install', url, name, allowOverride),
+  skillScanStatus: (): Promise<SkillSpectorRuntimeStatus> =>
+    ipcRenderer.invoke('faes:skillScanStatus'),
+  skillScanRun: (targetPath: string, mode: SkillScanMode, inspectDependencies?: boolean): Promise<SkillScanReport> =>
+    ipcRenderer.invoke('faes:skillScanRun', targetPath, mode, inspectDependencies),
+  skillScanCancel: (scanId: string): Promise<boolean> =>
+    ipcRenderer.invoke('faes:skillScanCancel', scanId),
+  skillScanBaselineList: (): Promise<SkillScanBaselineEntry[]> =>
+    ipcRenderer.invoke('faes:skillScanBaselineList'),
+  skillScanBaselineAdd: (entry: { skillName: string; ruleId: string; file: string; reason: string }): Promise<SkillScanBaselineEntry[]> =>
+    ipcRenderer.invoke('faes:skillScanBaselineAdd', entry),
+  skillScanBaselineRemove: (id: string): Promise<SkillScanBaselineEntry[]> =>
+    ipcRenderer.invoke('faes:skillScanBaselineRemove', id),
+  skillScanExport: (report: SkillScanReport, format: 'json' | 'markdown' | 'sarif'): Promise<string> =>
+    ipcRenderer.invoke('faes:skillScanExport', report, format),
   /** Delete an installed skill. Main refuses any path outside a skills root. */
   skillsUninstall: (path: string): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('skills:uninstall', path),

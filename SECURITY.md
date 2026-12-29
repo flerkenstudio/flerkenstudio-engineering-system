@@ -28,6 +28,13 @@ Please **do not** open a public issue for security problems.
 You can expect an acknowledgement within a few days. Once a fix is available we'll
 credit you (unless you prefer to stay anonymous).
 
+## Skill Security Scanning (NVIDIA SkillSpector)
+
+- **Scanner, Not a Sandbox:** SkillSpector flags risky patterns before a skill is enabled; it does not isolate or sandbox a skill once installed. Scanned skill code is never executed during scanning.
+- **Static-Only Default (`--no-llm`):** Skill file contents are not sent to any LLM provider in Static or Offline modes. Enhanced LLM semantic analysis requires explicit user opt-in (`skillScanLlmOptIn`) in Settings.
+- **Supply-Chain Network Egress (SC4):** Even with `--no-llm`, SkillSpector queries `https://api.osv.dev` with declared dependency names/versions unless `skillScanOsvDbPath` (`SKILLSPECTOR_OSV_DB_PATH`) is configured for local OSV snapshots.
+- **Fails Closed:** Incomplete, cancelled, timed-out, or unavailable scans are reported as `INCOMPLETE` and never treated as `SAFE`.
+
 ## Notes for reviewers
 
 - Renderer ↔ main IPC goes through a typed `contextBridge` (`window.cth`); the renderer

@@ -28,6 +28,9 @@ import { RealtimeFloorWatcher } from './realtimeFloorWatcher';
 import { readConfig, writeConfig, setAgentMcp, setAgentSkillOff, setAgentCodexMemory, saveAvatar, deleteAvatar, resetConfig, onConfigWritten, configFileStamp, ensureHarnessHome, ensureClaudePermissionsAccepted, configIntegrityIssues, configDamagedPath, setGraphicsMode, allowCodexLayerFolders, withdrawCodexLayerFolder, modelForRole, HEARTBEAT_MISSION, COMPACT_MAINTENANCE_MISSION, type HarnessConfig, type ScheduledMission, pruneRecentHivesOnDisk } from './config';
 import { asAttachWant, attachDialogOptions, attachName } from '../shared/attachDialog';
 import { normalizeOnboardingTutorialState } from '../shared/onboardingTutorial';
+import { evaluateSkillInstallGate } from '../shared/skillScan';
+import { createSkillScanService, defaultSkillRoots } from './security/skill-spector/skillScanService';
+import { registerSkillScanIpc } from './security/skill-spector/skillScanIpc';
 import { listDir, readFileText, readFileBinary, writeFileText, statAbs, expandTilde, folderState, searchInRoot, makeDirIn, createFileIn, renameIn, safeResolve, type SearchOptions } from './fs';
 import { canonicalizeExisting, canonicalizePending, isDeviceNamespacePath, isSameOrInsideCanonical, isUncPath, normalizeForCompare } from '../core/canonicalPath';
 import { PathAuthorizer, validateIpcSender } from './pathAuth';
@@ -5933,9 +5936,46 @@ ipcMain.handle('skills:local', (_evt, cwd: unknown): LocalSkill[] => {
 });
 ipcMain.handle('skills:catalog', (_evt, force: unknown) =>
   loadCatalog(join(app.getPath('userData'), 'skill-catalog.json'), { force: force === true }));
-ipcMain.handle('skills:install', (_evt, url: unknown, name: unknown) => {
+ipcMain.handle('skills:install', (_evt, url: unknown, name: unknown, allowOverride: unknown) => {
   if (typeof url !== 'string' || typeof name !== 'string') return { ok: false as const, error: 'bad request' };
-  return installSkill(url, name);
+  const cfg = readConfig();
+  const policy = cfg.skillScanPolicy ?? 'required-for-imports';
+  if (policy === 'off' || allowOverride === true) {
+    return installSkill(url, name);
+  }
+  return installSkill(url, name, {
+    preActivateScan: async (stagedDir) => {
+      const scanReport = await skillScanService.scanLocalSkill({
+        targetPath: stagedDir,
+        mode: 'static',
+        osvDbPath: cfg.skillScanOsvDbPath
+      });
+      const decision = evaluateSkillInstallGate(policy, scanReport);
+      return {
+        allow: decision.allowed,
+        reason: decision.reason,
+        scanReport
+      };
+    }
+  });
+});
+
+const skillScanService = createSkillScanService({
+  userDataDir: () => app.getPath('userData'),
+  getAllowedSkillRoots: () =>
+    defaultSkillRoots({
+      bundledDirs: skillsResourceDirs(),
+      registeredRepos: readConfig().registeredRepos ?? [],
+      stagingRoot: join(homedir(), '.claude', 'skills', '.installing')
+    }),
+  getBaselinePath: () => join(app.getPath('userData'), 'skill-scan-baseline.json')
+});
+registerSkillScanIpc({
+  ipcMain,
+  checkTrustedIpcSender: (evt) => checkTrustedIpcSender(evt as Electron.IpcMainInvokeEvent),
+  service: skillScanService,
+  isLlmOptedIn: () => readConfig().skillScanLlmOptIn === true,
+  getOsvDbPath: () => readConfig().skillScanOsvDbPath
 });
 ipcMain.handle(
   'faes:verifyLedger',
