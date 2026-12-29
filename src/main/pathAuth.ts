@@ -1,4 +1,8 @@
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { isAbsolute, join, posix as posixPath, relative, resolve, win32 as win32Path } from 'node:path';
+
+function isAbsoluteForPlatform(p: string, platform: NodeJS.Platform): boolean {
+  return platform === 'win32' ? win32Path.isAbsolute(p) : posixPath.isAbsolute(p);
+}
 import { homedir } from 'node:os';
 import {
   canonicalizeExisting,
@@ -275,7 +279,9 @@ export class PathAuthorizer {
         ? await this.canonicalizeFn(r, { platform: this.platform })
         : await canonicalizePending(r, { platform: this.platform });
       if (real) out.push(real);
-      else if (isAbsolute(r)) out.push(resolve(r));
+      else if (isAbsoluteForPlatform(r, this.platform)) {
+        out.push((this.platform === 'win32' ? win32Path : posixPath).resolve(r));
+      }
     }
     return out;
   }
@@ -437,7 +443,7 @@ export class PathAuthorizer {
     if (typeof rawPath !== 'string' || !rawPath.trim() || rawPath.includes('\0')) return null;
     if (isDeviceNamespacePath(rawPath)) return null;
     const expanded = expandUserTilde(rawPath);
-    if (!isAbsolute(expanded)) return null;
+    if (!isAbsoluteForPlatform(expanded, this.platform)) return null;
 
     if (isUncPath(expanded)) {
       const realUnc = await this.canonicalizeFn(expanded, { allowUnc: true, platform: this.platform });
@@ -604,7 +610,7 @@ export class PathAuthorizer {
     }
     if (isDeviceNamespacePath(rawPath)) return { ok: false, error: 'device paths are not allowed' };
     const expanded = expandUserTilde(rawPath);
-    if (!isAbsolute(expanded)) return { ok: false, error: 'project path must be absolute' };
+    if (!isAbsoluteForPlatform(expanded, this.platform)) return { ok: false, error: 'project path must be absolute' };
 
     const real = await this.canonicalizeFn(expanded, { allowUnc: true, platform: this.platform });
     if (!real) return { ok: false, error: 'project path does not exist' };
