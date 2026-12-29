@@ -74,8 +74,8 @@ jobs:
           if-no-files-found: error
 
   build-windows:
-    name: Build (windows-latest)
-    runs-on: windows-latest
+    name: Build (windows-2022)
+    runs-on: windows-2022
     defaults:
       run:
         working-directory: munder-difflin
@@ -107,7 +107,7 @@ jobs:
             exit 1
           }
       - name: Install dependencies from lockfile
-        run: npm ci --ignore-scripts && node node_modules/esbuild/install.js && node node_modules/electron/install.js && npx electron-builder install-app-deps && node tools/ensure-pty-perms.cjs && node tools/patch-node-pty-conpty.cjs
+        run: npm ci
       - name: Validate FAES packaging, typecheck & release links
         env:
           NODE_OPTIONS: --max-old-space-size=4096
